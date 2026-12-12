@@ -1,6 +1,10 @@
 # Рядом
 
-Рядом is a web app that keeps a patient and their doctor in touch between appointments. The patient marks how the day went in a check-in that takes a minute, does the short practices their doctor prescribed, and sends a summary before the next session. The doctor opens the summary, sees what changed, and changes the plan while the therapy is still running.
+**Русскоязычный дневник между встречами с врачом** для психологов, психотерапевтов и психиатров Казахстана и СНГ и их пациентов. Пациент за минуту отмечает день, выполняет практики по плану врача и отправляет сводку к приёму; врач открывает сводку перед сессией и меняет план между встречами. Без диагноза, без общего балла и без доступа врача без согласия пациента.
+
+[**Витрина с демо-видео и экранами**](https://aa-blinov.github.io/doktor-ryadom/) · [**Живой сервис**](https://doktor-ryadom.duckdns.org) · [**Готовность к защите перед ассоциацией врачей**](https://github.com/aa-blinov/doktor-ryadom/blob/main/docs/PRODUCTION-READINESS.md)
+
+Ryadom is a web app that keeps a patient and their doctor in touch between appointments. The patient marks how the day went in a check-in that takes a minute, does the short practices their doctor prescribed, and sends a summary before the next session. The doctor opens the summary, sees what changed, and changes the plan while the therapy is still running.
 
 ![The patient's cabinet](docs/screens/patient-desktop.png)
 
@@ -8,7 +12,7 @@
 [![CI](https://github.com/aa-blinov/doktor-ryadom/actions/workflows/ci.yml/badge.svg)](https://github.com/aa-blinov/doktor-ryadom/actions/workflows/ci.yml)
 [![Presentation](https://img.shields.io/badge/presentation-GitHub%20Pages-326950)](https://aa-blinov.github.io/doktor-ryadom/)
 
-**Presentation site:** [aa-blinov.github.io/doktor-ryadom](https://aa-blinov.github.io/doktor-ryadom/) — demo videos, current screens and the notes for the doctors' association. The application itself runs at [doktor-ryadom.duckdns.org](https://doktor-ryadom.duckdns.org).
+**Live application:** [doktor-ryadom.duckdns.org](https://doktor-ryadom.duckdns.org) — registration is open; patients enter immediately, doctors after their profile is verified by an administrator.
 
 ---
 
