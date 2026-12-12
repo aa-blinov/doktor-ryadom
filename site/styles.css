@@ -89,6 +89,7 @@ h2{font-size:clamp(28px,3.4vw,38px);letter-spacing:-.02em;line-height:1.15;margi
 .pilot .stat strong{display:block;font-size:34px;color:#fff;line-height:1.1}
 .pilot .stat span{font-size:14px;color:#cfe0d1}
 .pilot .btn{background:#fff;color:var(--accent-dark)}
+.pilot .btn-ghost{background:transparent;color:#fff;border:1px solid #9fc3a8;margin-left:12px}
 footer.site-footer{border-top:1px solid var(--line);padding:44px 0 54px;color:var(--muted);font-size:15px}
 .footer-grid{display:grid;grid-template-columns:1.3fr .7fr;gap:32px}
 .footer-grid nav{display:flex;flex-direction:column;gap:8px}
