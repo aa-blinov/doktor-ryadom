@@ -134,7 +134,7 @@ export function bookingRoutes(app:App){
   const parsed=reasonSchema.safeParse(await c.req.json());if(!parsed.success)return c.json({error:parsed.error.issues[0].message},400);
   const db=database(c.env),patient=c.get('user').id,{slotId,reason}=parsed.data;
   // The pending limit is enforced inside the insert below, together with the booking boundaries, so parallel requests cannot slip past either.
-  
+
   const id=crypto.randomUUID();
   let r;
   const patientTz=await viewerZone(db,patient);
