@@ -98,6 +98,9 @@ footer.site-footer{border-top:1px solid var(--line);padding:44px 0 54px;color:va
 }
 @media(max-width:720px){
  .site-nav{display:none}
+ .site-header .wrap{gap:12px;flex-wrap:nowrap}
+ .brand{font-size:20px}
+ .btn-sm{padding:8px 14px;font-size:14px;white-space:nowrap}
  .pilot{padding:30px 24px}
  .trust .wrap{grid-template-columns:1fr}
 }
