@@ -1,5 +1,5 @@
 import {many,one,run} from './db';
-import {settingsSchema,defaultSettings} from '../src/shared';
+import {settingsOrDefault} from '../src/shared';
 import {zoneDateTime} from '../src/timezone';
 import {allowedPushEndpoint} from './notifications';
 import type {createServices} from './jobs';
@@ -54,22 +54,29 @@ export async function sweepVisits(db:D1Database,now=Date.now()){
 }
 
 // Sends queued notices. Channels follow the user's visit setting: push to subscribed browsers, email to verified addresses.
+// A notice is claimed by pushing its next attempt past a short lease, and is marked sent only after a channel carried it (or no channel exists, so the inbox itself is the delivery). A failed external delivery is retried with backoff up to five attempts instead of being lost at the first transient error.
 export async function deliverQueued(db:D1Database,services:ReturnType<typeof createServices>,now=Date.now()){
- const queued=await many<{key:string;user_id:string;body:string;url:string}>(db,'SELECT key,user_id,body,url FROM notices WHERE sent_at IS NULL ORDER BY created_at LIMIT 200');
+ const queued=await many<{key:string;user_id:string;body:string;url:string;attempts:number}>(db,'SELECT key,user_id,body,url,attempts FROM notices WHERE sent_at IS NULL AND (next_attempt_at IS NULL OR next_attempt_at<=?) ORDER BY created_at LIMIT 200',now);
  for(const n of queued){
-  const claimed=await run(db,'UPDATE notices SET sent_at=? WHERE key=? AND sent_at IS NULL',now,n.key);
-  if(!claimed.meta.changes)continue;
   const settingsRow=await one<{data:string}>(db,'SELECT data FROM settings WHERE user_id=?',n.user_id);
-  const settings=settingsSchema.parse(settingsRow?JSON.parse(settingsRow.data):defaultSettings);
+  const settings=settingsOrDefault(settingsRow?.data);
   const isVisit=n.key.startsWith('visit:');
-  if(isVisit&&!settings.visitNotifications)continue;
+  const claimed=await run(db,'UPDATE notices SET next_attempt_at=? WHERE key=? AND sent_at IS NULL AND (next_attempt_at IS NULL OR next_attempt_at<=?)',now+5*60000,n.key,now);
+  if(!claimed.meta.changes)continue;
+  if(isVisit&&!settings.visitNotifications){await run(db,'UPDATE notices SET sent_at=? WHERE key=?',now,n.key);continue;}
+  let delivered=false,channel=false;
   const subscriptions=await many<{endpoint:string;data:string}>(db,'SELECT endpoint,data FROM push_subscriptions WHERE user_id=?',n.user_id);
   for(const sub of subscriptions){
    if(!allowedPushEndpoint(sub.endpoint))continue;
-   try{await services.push(JSON.parse(sub.data),n.body,n.url);}
+   channel=true;
+   try{await services.push(JSON.parse(sub.data),n.body,n.url);delivered=true;}
    catch(e){const status=(e as {statusCode?:number}).statusCode;if(status===404||status===410)await run(db,'DELETE FROM push_subscriptions WHERE endpoint=?',sub.endpoint);}
   }
   const user=await one<{email:string;email_verified_at:string|null}>(db,'SELECT email,email_verified_at FROM users WHERE id=?',n.user_id);
-  if(user?.email_verified_at&&services.mail){try{await services.mail.send({to:user.email,subject:'Рядом: новое уведомление',text:`У вас новое уведомление в Рядом. Откройте приложение, чтобы его прочитать. Письмо не содержит сведений о приёме или здоровье.\n${process.env.PUBLIC_ORIGIN||'https://doktor-ryadom.duckdns.org'}/`});}catch{console.error('Visit email failed');}}
+  if(user?.email_verified_at&&services.mail){channel=true;try{await services.mail.send({to:user.email,subject:'Рядом: новое уведомление',text:`У вас новое уведомление в Рядом. Откройте приложение, чтобы его прочитать. Письмо не содержит сведений о приёме или здоровье.\n${process.env.PUBLIC_ORIGIN||'https://doktor-ryadom.duckdns.org'}/`});delivered=true;}catch{console.error('Visit email failed');}}
+  if(delivered||!channel){await run(db,'UPDATE notices SET sent_at=? WHERE key=?',now,n.key);continue;}
+  const attempts=n.attempts+1,backoff=Math.min(60*60000,5*60000*2**attempts);
+  if(attempts>=5)await run(db,'UPDATE notices SET sent_at=?,attempts=? WHERE key=?',now,attempts,n.key);
+  else await run(db,'UPDATE notices SET attempts=?,next_attempt_at=? WHERE key=?',attempts,now+backoff,n.key);
  }
 }

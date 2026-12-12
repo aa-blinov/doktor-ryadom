@@ -19,7 +19,7 @@ npm run build:docker   # the same, plus the Node bundle for the container
 npm run start:docker   # node dist/node/server.mjs
 ```
 
-Node 22. The browser scenarios in `app/tests/` need `npm run build` first, and they use the system Chromium when there is one, otherwise the Playwright build (`npx playwright install chromium`). `CHROME_EXECUTABLE` points them at a specific binary.
+Node 26 (the Docker image and CI run it; local development works on 22.5+). The browser scenarios in `app/tests/` need `npm run build` first, and they use the system Chromium when there is one, otherwise the Playwright build (`npx playwright install chromium`). `CHROME_EXECUTABLE` points them at a specific binary.
 
 Two more commands, the first one from `app/`:
 

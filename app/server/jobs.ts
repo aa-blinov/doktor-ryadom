@@ -4,7 +4,7 @@ import {dirname,join} from 'node:path';
 import webpush from 'web-push';
 import nodemailer from 'nodemailer';
 import {many,one,run} from './db';
-import {settingsSchema,defaultPlan,defaultSettings,type User,type Settings} from '../src/shared';
+import {settingsOrDefault,defaultPlan,type User,type Settings} from '../src/shared';
 import type {Env} from './env';
 import {allowedPushEndpoint} from './notifications';
 import {sweepVisits,deliverQueued} from './notices';
@@ -27,6 +27,7 @@ export function reminderDue(now:number,settings:Settings,frequency:string,lastDa
  const day=new Date(local.date+'T12:00:00Z').getUTCDay();if(frequency==='three'&&![1,3,5].includes(day))return false;
  return frequency!=='weekly'||!lastDate||Date.parse(local.date)-Date.parse(lastDate)>=7*86400000;
 }
+function planFrequency(plan:string|null){try{const frequency=plan?JSON.parse(plan).frequency:undefined;return frequency==='three'||frequency==='weekly'?frequency:defaultPlan.frequency;}catch{return defaultPlan.frequency;}}
 export async function deliverNotifications(db:D1Database,services:ReturnType<typeof createServices>,now=Date.now()){
  // Appointment events first: expiry, reminders, then everything queued (including requests made since the last run).
  await sweepVisits(db,now);await deliverQueued(db,services,now);
@@ -46,7 +47,9 @@ export async function deliverNotifications(db:D1Database,services:ReturnType<typ
  }
  const users=await many<User&{settings:string|null;plan:string|null;last_date:string|null}>(db,'SELECT u.*,s.data AS settings,p.data AS plan,(SELECT max(date) FROM checkins WHERE patient_id=u.id) AS last_date FROM users u LEFT JOIN settings s ON s.user_id=u.id LEFT JOIN plans p ON p.patient_id=u.id WHERE EXISTS(SELECT 1 FROM push_subscriptions WHERE user_id=u.id) OR u.email_verified_at IS NOT NULL');
  for(const user of users){
-  const settings=settingsSchema.parse(user.settings?JSON.parse(user.settings):defaultSettings),local=localClock(now,settings.timezone);
+  // One poisoned settings or plan row must not stop reminders, cleanup and the backup for everyone else on every run.
+  try{
+  const settings=settingsOrDefault(user.settings),local=localClock(now,settings.timezone);
   let kind='reminder',body='Можно добавить запись о сегодняшнем дне.';
   if(user.role==='doctor'){
    if(settings.paused||!settings.reportNotifications||!reminderDue(now,settings,'daily',null))continue;
@@ -54,7 +57,7 @@ export async function deliverNotifications(db:D1Database,services:ReturnType<typ
    const assessments=await one<{count:number}>(db,'SELECT count(*) AS count FROM assessments a JOIN links l ON l.patient_id=a.patient_id AND l.doctor_id=a.doctor_id AND l.revoked_at IS NULL WHERE a.doctor_id=? AND a.completed_at IS NOT NULL AND a.reviewed_at IS NULL',user.id);
    const feedback=await one<{count:number}>(db,'SELECT EXISTS(SELECT 1 FROM practices p JOIN links l ON l.patient_id=p.patient_id AND l.revoked_at IS NULL WHERE l.doctor_id=? AND (p.reviewed_at IS NULL OR p.reviewer_id IS NULL OR p.reviewer_id!=l.doctor_id)) OR EXISTS(SELECT 1 FROM goal_logs g JOIN links l ON l.patient_id=g.patient_id AND l.revoked_at IS NULL WHERE l.doctor_id=? AND (g.reviewed_at IS NULL OR g.reviewer_id IS NULL OR g.reviewer_id!=l.doctor_id)) AS count',user.id,user.id);
    if(!(count?.count||assessments?.count||feedback?.count))continue;kind='reports';body='В кабинете есть новые материалы для просмотра.';
-  }else if(!reminderDue(now,settings,user.plan?JSON.parse(user.plan).frequency:defaultPlan.frequency,user.last_date))continue;
+  }else if(!reminderDue(now,settings,planFrequency(user.plan),user.last_date))continue;
   // Claim before delivery; release on total failure. No duplicate sends on overlapping runs.
   const key=`${user.id}:${kind}:${local.date}`;
   const claimed=await run(db,'INSERT OR IGNORE INTO deliveries VALUES (?,?,?,?)',key,user.id,kind,now);if(!claimed.meta.changes)continue;
@@ -64,15 +67,18 @@ export async function deliverNotifications(db:D1Database,services:ReturnType<typ
   }
   if(settings.reminderEmail&&user.email_verified_at&&services.mail){try{await services.mail.send({to:user.email,subject:'Рядом: напоминание',text:`${body}\n${process.env.PUBLIC_ORIGIN||'https://doktor-ryadom.duckdns.org'}/\n\nИзменить расписание или отключить напоминания можно в настройках.`});delivered=true;}catch{console.error('Reminder email failed');}}
   if(!delivered)await run(db,'DELETE FROM deliveries WHERE key=?',key);
+  }catch{console.error('Reminder failed for a user');}
  }
  await run(db,'DELETE FROM account_tokens WHERE expires<?',now);await run(db,'DELETE FROM sessions WHERE expires<?',now);await run(db,'DELETE FROM deliveries WHERE sent_at<?',now-35*86400000);await run(db,'DELETE FROM auth_attempts WHERE window_start<?',now-86400000);
 }
 export async function dailyBackup(path:string,now=Date.now()){
  const directory=join(dirname(path),'backups');mkdirSync(directory,{recursive:true});
  const date=new Date(now).toISOString().slice(0,10),target=join(directory,`ryadom-${date}.sqlite`);
+ // A partial left by a killed run is swept first: the target name has the day in it, so without this the corpses would accumulate forever.
+ for(const name of readdirSync(directory))if(name.endsWith('.partial'))unlinkSync(join(directory,name));
  if(!readdirSync(directory).includes(`ryadom-${date}.sqlite`)){
   const source=new DatabaseSync(path,{readOnly:true}),partial=target+'.partial';
-  try{await backup(source,partial);const check=new DatabaseSync(partial);try{check.exec('PRAGMA journal_mode=DELETE');const row=check.prepare('PRAGMA integrity_check').get();if(row?.integrity_check!=='ok')throw new Error('Backup integrity failed');}finally{check.close();}const {renameSync,chmodSync}=await import('node:fs');chmodSync(partial,0o600);renameSync(partial,target);}finally{source.close();}
+  try{await backup(source,partial);const check=new DatabaseSync(partial);try{check.exec('PRAGMA journal_mode=DELETE');const row=check.prepare('PRAGMA integrity_check').get();if(row?.integrity_check!=='ok')throw new Error('Backup integrity failed');if(check.prepare('PRAGMA foreign_key_check').all().length)throw new Error('Backup foreign keys failed');}finally{check.close();}const {renameSync,chmodSync}=await import('node:fs');chmodSync(partial,0o600);renameSync(partial,target);}catch(e){try{unlinkSync(partial);}catch{/* the partial may never have been created */}throw e;}finally{source.close();}
  }
  for(const name of readdirSync(directory))if(/^ryadom-\d{4}-\d{2}-\d{2}\.sqlite$/.test(name)&&statSync(join(directory,name)).mtimeMs<now-7*86400000)unlinkSync(join(directory,name));
 }

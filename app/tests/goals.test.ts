@@ -46,3 +46,22 @@ it('personal goals, practice feedback and review respect consent, keep snapshots
  expect(await db.binding.prepare('SELECT id FROM goals WHERE patient_id=?').bind(id).first()).toBeNull();
  expect(await db.binding.prepare('SELECT id FROM goal_logs WHERE patient_id=?').bind(id).first()).toBeNull();
 },30000);
+
+it('restore respects the three open goals limit',async()=>{
+ const p=await register('patient','goals-restore');
+ const create=(title:string)=>request('/patient/goals',{title,reason:'Важно для меня'},p.cookie);
+ for(const title of ['Первая цель','Вторая цель','Третья цель'])expect((await create(title)).status).toBe(201);
+ const goals=(await request('/patient/data',undefined,p.cookie)).data.goals;
+ const first=goals[0],second=goals[1];
+ expect((await request(`/patient/goals/${first.id}/close`,{},p.cookie,'PUT')).status).toBe(200);
+ expect((await create('Новая цель')).status).toBe(201);
+ // Restoring the closed goal on top of three open ones is refused, not silently a fourth.
+ expect((await request(`/patient/goals/${first.id}/restore`,{},p.cookie,'PUT')).status).toBe(409);
+ let data=(await request('/patient/data',undefined,p.cookie)).data;
+ expect(data.goals.filter((g:any)=>!g.closed_at)).toHaveLength(3);
+ expect(data.goals.find((g:any)=>g.id===first.id).closed_at).not.toBeNull();
+ expect((await request(`/patient/goals/${second.id}/close`,{},p.cookie,'PUT')).status).toBe(200);
+ expect((await request(`/patient/goals/${first.id}/restore`,{},p.cookie,'PUT')).status).toBe(200);
+ data=(await request('/patient/data',undefined,p.cookie)).data;
+ expect(data.goals.filter((g:any)=>!g.closed_at)).toHaveLength(3);
+},30000);

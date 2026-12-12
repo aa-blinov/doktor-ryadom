@@ -9,7 +9,10 @@ export function openDatabase(path:string, migrations=resolve('drizzle')) {
  db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
  db.exec('CREATE TABLE IF NOT EXISTS _ryadom_migrations (name TEXT PRIMARY KEY, checksum TEXT NOT NULL)');
  try{
- for(const name of readdirSync(migrations).filter(f=>f.endsWith('.sql')).sort()){
+ const files=new Set(readdirSync(migrations).filter(f=>f.endsWith('.sql')));
+ // A migration the database has applied but the disk no longer has is a broken deployment, not a silent older schema: fail at startup where it is seen.
+ for(const row of db.prepare('SELECT name FROM _ryadom_migrations').all() as {name:string}[])if(!files.has(row.name))throw new Error(`Applied migration is missing: ${row.name}`);
+ for(const name of [...files].sort()){
   const sql=readFileSync(resolve(migrations,name),'utf8');
   // The checksum covers the SQL, not the whitespace around it. A file that only
   // gained or lost its trailing newline is the same migration, and the house

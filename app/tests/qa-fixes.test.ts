@@ -112,6 +112,11 @@ it('a doctor creates a goal for the patient',async()=>{
 it('a review is published once and shows the first name',async()=>{
  const doctor=await register('doctor','fix-review-doc@example.com'),patient=await register('patient','fix-review-pat@example.com');
  await staff(doctor.id,'psychologist');
+ // A review needs a confirmed address and care received: this patient has a confirmed appointment with the doctor.
+ await db.binding.prepare('UPDATE users SET email_verified_at=? WHERE id=?').bind(Date.now(),patient.id).run();
+ const slotId=crypto.randomUUID();
+ await db.binding.prepare('INSERT INTO doctor_slots (id,doctor_id,starts_at,minutes) VALUES (?,?,?,?)').bind(slotId,doctor.id,Date.now()+86400000,30).run();
+ await db.binding.prepare("INSERT INTO appointment_requests (id,slot_id,patient_id,doctor_id,reason,status,created_at,patient_tz) VALUES (?,?,?,?,?,'confirmed',?,?)").bind(crypto.randomUUID(),slotId,patient.id,doctor.id,'',Date.now(),'Asia/Almaty').run();
  expect((await request(`/directory/${doctor.id}/review`,{method:'POST',json:{rating:5,body:'Внимательный врач'},cookie:patient.cookie})).status).toBe(201);
  expect((await request(`/directory/${doctor.id}/review`,{method:'PUT',json:{rating:1,body:'Второй'},cookie:patient.cookie})).status).toBe(409);
  const detail=await json(await request(`/directory/${doctor.id}`,{cookie:patient.cookie}));

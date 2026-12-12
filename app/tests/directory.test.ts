@@ -24,6 +24,9 @@ it('only a verified psychiatrist may prescribe medication',async()=>{
 it('catalogue lists verified doctors with filters, rating and patient-only access',async()=>{
  const a=await register('doctor','dir-a'),b=await register('doctor','dir-b'),hidden=await register('doctor','dir-unverified'),patient=await register('patient','dir-p'),other=await register('patient','dir-p2');
  await verify(a.id,'psychiatrist');await verify(b.id,'psychologist');
+ // Reviews require a confirmed address and care received: both reviewers have a confirmed appointment with a, a fresh account has neither.
+ for(const [index,p] of [patient,other].entries()){await db.binding.prepare('UPDATE users SET email_verified_at=? WHERE id=?').bind(Date.now(),p.id).run();const slotId=crypto.randomUUID();await db.binding.prepare('INSERT INTO doctor_slots (id,doctor_id,starts_at,minutes) VALUES (?,?,?,?)').bind(slotId,a.id,Date.now()+86400000+index*3600000,30).run();await db.binding.prepare("INSERT INTO appointment_requests (id,slot_id,patient_id,doctor_id,reason,status,created_at,patient_tz) VALUES (?,?,?,?,?,'confirmed',?,?)").bind(crypto.randomUUID(),slotId,p.id,a.id,'',Date.now(),'Asia/Almaty').run();}
+ const stranger=await register('patient','dir-p3');expect((await request(`/directory/${a.id}/review`,{rating:5,body:'Чужой отзыв'},stranger.cookie,'PUT')).status).toBe(403);
  expect((await request('/directory',undefined,a.cookie)).status).toBe(403);
  expect((await request('/directory')).status).toBe(401);
  const all=await request('/directory',undefined,patient.cookie);expect(all.status).toBe(200);

@@ -8,7 +8,7 @@ import {ProfileSettings,DoctorProfileDetails} from './ProfileSettings';
 import { useRefreshOnReturn } from './useRefreshOnReturn';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Group, Loader, Modal, SegmentedControl, Switch, Textarea, TextInput } from '@mantine/core';
-import { IconArrowLeft, IconArrowRight, IconCheck, IconFileText, IconLeaf, IconLink, IconMoon, IconShieldCheck } from '@tabler/icons-react';
+import { IconArrowLeft, IconArrowRight, IconCalendar, IconCheck, IconFileText, IconLeaf, IconLink, IconMoon, IconShieldCheck } from '@tabler/icons-react';
 import { api, errorText } from './api';
 import { Empty, ErrorBox, Face, formatDate, HistoryChart, PageHead, ScaleRow, SleepInput, PageLoader} from './ui';
 import { navigate } from './App';
@@ -18,6 +18,7 @@ import { PracticeLibrary } from './PracticeLibrary';
 import {AccountSettings} from './AccountSettings';
 import {ReminderSettings} from './ReminderSettings';
 import {Treatment,AssessmentFlow,AssessmentReview} from './Care';
+import {assessmentTitle} from './assessments';
 import {EditEntry} from './EditEntry';
 import {History} from './History';
 import {useDraft} from './useDraft';
@@ -70,7 +71,9 @@ function patientScreen({route,data,user,reload,onLogout,themeLabel,onToggleTheme
     <p className="muted">{formatDate(today(),true)}</p>
    </header>
    {invitation?<div className="inline-notice"><IconLink size={20}/><span>У вас есть приглашение от врача</span><Button size="sm" variant="subtle" onClick={()=>navigate('/settings/connect')}>Посмотреть</Button></div>:null}
-  {marked?<section className="today-simple-card today-done">
+   {data.doctor?<p className="today-book-row"><Button size="sm" variant="subtle" leftSection={<IconCalendar size={16}/>} onClick={()=>navigate(`/doctors/${data.doctor!.id}`)}>Записаться к врачу</Button></p>:null}
+  {(()=>{const day=todayInTimezone(data.settings.timezone);const due=data.assessments.filter(a=>!a.completed_at&&a.due_date<=day);const meds=data.medications.filter(m=>m.start_date<=day&&(!m.end_date||m.end_date>=day));if(!due.length&&!meds.length)return null;return <section className="today-tasks" aria-labelledby="today-tasks-title"><h2 id="today-tasks-title">Сегодня к выполнению</h2>{due.map(a=><div key={a.id} className="today-task-row"><span>{assessmentTitle(a)}</span><Button size="sm" variant="outline" onClick={()=>navigate(`/assessment/${a.id}`)}>Заполнить</Button></div>)}{meds.map(m=>{const log=data.medicationLogs.find(l=>l.medication_id===m.id&&l.date===day);return <div key={m.id} className="today-task-row"><span>{m.name}{log?` — сегодня: ${log.status==='taken'?'принято':log.status==='missed'?'пропуск':'не понадобился'}`:' — сегодня ещё не отмечено'}</span><Button size="sm" variant="subtle" onClick={()=>navigate('/plan')}>В плане врача</Button></div>;})}</section>;})()}
+   {marked?<section className="today-simple-card today-done">
     <div className="today-done-main"><Face value={marked.mood} size={40}/><div><strong>{moods[marked.mood-1]}</strong><span className="muted small">Отметка за сегодня есть</span></div></div>
     <Button size="md" rightSection={<IconCheck size={18}/>} onClick={()=>navigate('/history')}>Открыть историю</Button>
    </section>:<Checkin data={data} onSaved={async()=>{await reload();navigate('/saved');}}/>}
@@ -97,7 +100,7 @@ function SosDialog({opened,onClose,hasDoctor,lastSosAt,onSent}:{opened:boolean;o
   ?<section className="sos-block"><p className="sos-confirm">Врач не подключён, поэтому сигнал некому отправить.</p><div className="sos-confirm-actions"><a className="sos-call" href="tel:112">Позвонить 112</a><a className="sos-call" href="tel:103">Скорая 103</a><Button variant="subtle" onClick={()=>{onClose();navigate('/settings/connect');}}>Подключить врача</Button></div></section>
   :state==='sent'?<section className="sos-block sos-sent" role="status"><p className="sos-sent-title">Сигнал отправлен{sentAt?` в ${new Date(sentAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}`:''}</p><p className="small">Сигнал дойдёт до врача, если у него подтверждён email или включены уведомления на устройстве. Если вы в опасности, не ждите ответа врача — звоните <a href="tel:112">112</a>.</p><div className="sos-confirm-actions"><a className="sos-call" href="tel:112">Позвонить 112</a><a className="sos-call" href="tel:103">Скорая 103</a><Button variant="subtle" onClick={()=>setState('confirm')}>Отправить ещё раз</Button></div></section>
   :state==='error'?<section className="sos-block" role="alert"><p className="sos-confirm">{offline?'Нет подключения к интернету. Сигнал не отправлен.':'Не получилось отправить сигнал.'}</p><div className="sos-confirm-actions"><Button className="sos-button" size="lg" onClick={send}>Попробовать ещё раз</Button><a className="sos-call" href="tel:112">Позвонить 112</a><a className="sos-call" href="tel:103">Скорая 103</a></div></section>
-  :<section className="sos-block"><p className="sos-confirm">Отправить врачу сигнал «Мне сейчас плохо»?</p><div className="sos-confirm-actions"><Button className="sos-button" size="lg" onClick={send} loading={busy}>Да, отправить</Button><Button variant="default" size="lg" onClick={onClose} disabled={busy}>Отмена</Button></div><p className="small">Если вы в опасности — звоните <a href="tel:112">112</a>.</p></section>;
+  :<section className="sos-block"><p className="sos-confirm">Отправить врачу сигнал «Мне сейчас плохо»?</p><p className="small">Сервис не работает круглосуточно: врач может увидеть сигнал не сразу. Не ждите ответа в приложении.</p><div className="sos-confirm-actions"><Button className="sos-button" size="lg" onClick={send} loading={busy}>Да, отправить</Button><Button variant="default" size="lg" onClick={onClose} disabled={busy}>Отмена</Button></div><p className="small">Если вы в опасности — звоните <a href="tel:112">112</a>.</p></section>;
  return <Modal opened={opened} onClose={onClose} title="Мне сейчас плохо" closeButtonProps={{'aria-label':'Закрыть'}} centered closeOnClickOutside={!busy} closeOnEscape={!busy} withCloseButton={!busy}>{content}</Modal>;
 }
 type Step={key:keyof EntryInput;title:string;description:string;type:'mood'|'choices'|'sleep'|'note';choices?:{value:number|string|boolean;label:string}[]};
@@ -189,7 +192,7 @@ function Checkin({data,onSaved}:{data:PatientData;onSaved:()=>Promise<void>}){
    </>:null}
   </fieldset>
   {error?<ErrorBox message={error}/>:null}
-  {draft.status?<p className="muted small">{draft.status}</p>:null}
+  {draft.error?<ErrorBox message={`Черновик не сохранён: ${draft.error}`}/>:null}{draft.status?<p className="muted small">{draft.status}</p>:null}
   <div className="checkin-nav">
    {step>0?<Button type="button" size="lg" variant="default" onClick={()=>setStep(step-1)} leftSection={<IconArrowLeft size={18}/>}>Назад</Button>:null}
    {last?<Button type="button" size="lg" loading={busy} onClick={()=>void save()} disabled={!saveReady||entry.mood<1} title={saveReady?undefined:'Подождите, пока появится кнопка сохранения'} rightSection={<IconCheck size={18}/>}>Сохранить отметку</Button>

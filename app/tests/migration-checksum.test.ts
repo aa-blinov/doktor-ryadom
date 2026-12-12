@@ -18,7 +18,9 @@ function scratch(){
 }
 // The checksum the runner stored before it learned to ignore the whitespace.
 const rawHash=(content:string)=>createHash('sha256').update(content).digest('hex');
-const stored=(path:string,name:string)=>new DatabaseSync(path,{readOnly:true}).prepare('SELECT checksum FROM _ryadom_migrations WHERE name=?').get(name) as {checksum:string};
+function stored(path:string,name:string){const db=new DatabaseSync(path,{readOnly:true});try{return db.prepare('SELECT checksum FROM _ryadom_migrations WHERE name=?').get(name) as {checksum:string};}finally{db.close();}}
+// An opened database is closed before the scratch directory goes, or Windows keeps the files locked.
+function opens(path:string,migrations:string){let db:ReturnType<typeof openDatabase>|undefined;expect(()=>{db=openDatabase(path,migrations);}).not.toThrow();db!.close();}
 
 it('a migration that only gained a trailing newline still opens',()=>{
  const {directory,migrations,path}=scratch();
@@ -30,7 +32,7 @@ it('a migration that only gained a trailing newline still opens',()=>{
   raw.prepare('UPDATE _ryadom_migrations SET checksum=? WHERE name=?').run(rawHash(sql),'0001_example.sql');
   raw.close();
   writeFileSync(join(migrations,'0001_example.sql'),sql+'\n');
-  expect(()=>openDatabase(path,migrations)).not.toThrow();
+  opens(path,migrations);
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
 
@@ -48,7 +50,7 @@ it('the row is brought to the canonical checksum, so the check works both ways',
   expect(stored(path,'0001_example.sql').checksum).toBe(rawHash(sql));
   // Now the newline goes away, and the migration is still the same one.
   writeFileSync(join(migrations,'0001_example.sql'),sql);
-  expect(()=>openDatabase(path,migrations)).not.toThrow();
+  opens(path,migrations);
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
 

@@ -9,7 +9,7 @@ it('a patient with a wrong invitation code reads why it did not work',async()=>{
  const db=createDatabase(),origin='https://invite.test',env={DB:db.binding,ASSETS:{} as Fetcher};
  const registered=await app.request(origin+'/api/auth/register',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({name:'Пациент Приглашение',email:'invite-ui@invite.test',role:'patient',password:'test-invite-password-long',consent:true,adult:true})},env);
  const user=(await registered.json() as any).user,cookie=registered.headers.get('set-cookie')!.split(';')[0];
- const browser=await chromium.launch({executablePath:existsSync('/opt/google/chrome/chrome')?'/opt/google/chrome/chrome':undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||(existsSync('/opt/google/chrome/chrome')?'/opt/google/chrome/chrome':undefined),args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({locale:'ru-RU',serviceWorkers:'block'});
   await context.addCookies([{name:'ryadom_session',value:cookie.split('=')[1],url:origin}]);

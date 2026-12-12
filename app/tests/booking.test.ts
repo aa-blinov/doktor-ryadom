@@ -100,3 +100,16 @@ it('catalogue sorts by price with unpriced doctors last, filters by format, pric
  expect(page2.page).toBe(2);expect(page2.doctors.length).toBeGreaterThan(0);
  expect(page2.doctors.map(d=>d.id)).not.toContain(page1.doctors[0].id);
 },60000);
+
+it('direct booking requests obey the catalogue boundaries and the pending limit',async()=>{
+ const doctor=await register('doctor','book-doc3@example.com','Ольга Граничная');
+ const patient=await register('patient','book-pat3@example.com','Павел Граничный');
+ const slotAt=(startsAt:number)=>{const id=crypto.randomUUID();db.binding.prepare('INSERT INTO doctor_slots (id,doctor_id,starts_at,minutes) VALUES (?,?,?,?)').bind(id,doctor.id,startsAt,30).run();return id;};
+ const book=(slotId:string)=>request('/patient/appointments',{json:{slotId,reason:''},cookie:patient.cookie});
+ // Ten minutes ahead is hidden by the catalogue, and sixty days out is past the booking window: a direct request is refused the same way.
+ expect((await book(slotAt(Date.now()+10*60000))).status).toBe(409);
+ expect((await book(slotAt(Date.now()+60*DAY))).status).toBe(409);
+ for(let day=2;day<=6;day++)expect((await book(slotAt(Date.now()+day*DAY+day*3600000))).status).toBe(201);
+ // Six pending requests for one patient are one too many.
+ expect((await book(slotAt(Date.now()+7*DAY+7*3600000))).status).toBe(409);
+},60000);

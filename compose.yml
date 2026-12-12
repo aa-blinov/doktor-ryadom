@@ -17,6 +17,7 @@ services:
       RESEND_API_KEY: ${RYADOM_RESEND_API_KEY:-}
       MAIL_FROM: ${RYADOM_MAIL_FROM:-}
       VAPID_SUBJECT: ${RYADOM_VAPID_SUBJECT:-https://doktor-ryadom.duckdns.org}
+      PROXY_SHARED_SECRET: ${RYADOM_PROXY_SECRET:-}
     volumes:
       - ryadom_data:/data
     networks:
@@ -47,9 +48,10 @@ services:
     restart: unless-stopped
     init: true
     command: ["node", "scripts/backup.mjs"]
+    # Backups must not wait for a healthy app: if the app cannot start (a bad migration, say), copies of the last good database are exactly what is needed.
     depends_on:
       app:
-        condition: service_healthy
+        condition: service_started
     environment:
       DATABASE_PATH: /data/ryadom.sqlite
       BACKUP_DIRECTORY: /backups
@@ -84,7 +86,7 @@ services:
     command: ["node", "scripts/offsite.mjs"]
     depends_on:
       app:
-        condition: service_healthy
+        condition: service_started
     env_file:
       - .env.offsite
     environment:
@@ -98,6 +100,12 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    healthcheck:
+      test: ["CMD", "node", "-e", "const fs=require('node:fs');const p='/tmp/offsite-ok.json';process.exit(fs.existsSync(p)&&Date.now()-fs.statSync(p).mtimeMs<90*60000?0:1)"]
+      interval: 5m
+      timeout: 10s
+      start_period: 2m
+      retries: 2
     logging:
       driver: json-file
       options:

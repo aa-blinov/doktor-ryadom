@@ -38,3 +38,20 @@ it('the patient export includes the card, doctor entries and visits; deleting th
  const card=await db.binding.prepare('SELECT COUNT(*) AS n FROM patient_cards WHERE patient_id=?').bind(patient.id).first<{n:number}>();
  expect(card?.n).toBe(0);
 },60000);
+
+it('the doctor export contains no drafts, other doctors reports or withdrawn entry bodies',async()=>{
+ const doctor=await register('doctor','exp-scope-doc@example.com','Вера Границына');
+ const otherDoctor=await register('doctor','exp-scope-other@example.com','Чужой Врач Экспорта');
+ const patient=await register('patient','exp-scope-pat@example.com','Пациент Границ Экспорта');
+ const now=Date.now();
+ await db.binding.prepare('INSERT INTO links (patient_id,doctor_id,accepted_at) VALUES (?,?,?)').bind(patient.id,doctor.id,now).run();
+ await db.binding.prepare('INSERT INTO drafts (patient_id,data,updated_at) VALUES (?,?,?)').bind(patient.id,'{"entry":{"note":"неотправленная заметка"}}',now).run();
+ for(const [reportId,author] of [['exp-report-own',doctor.id],['exp-report-other',otherDoctor.id]] as const)
+  await db.binding.prepare('INSERT INTO reports (id,patient_id,doctor_id,from_date,to_date,payload,created_at) VALUES (?,?,?,?,?,?,?)').bind(reportId,patient.id,author,'2026-10-01','2026-10-14','{}',now).run();
+ await db.binding.prepare('INSERT INTO card_entries (id,patient_id,author_id,kind,body,occurred_on,created_at,withdrawn_at,withdraw_reason) VALUES (?,?,?,?,?,?,?,?,?)').bind('e-scope-1',patient.id,doctor.id,'treatment','Отозванная запись','2026-10-16',now,now,'Ошибка').run();
+ const exp=await (await request('/account/export',{cookie:doctor.cookie})).json() as {data:Record<string,unknown[]>};
+ // The cabinet never shows a doctor the unsent draft or the earlier revisions of today's check-in, so the export does not either.
+ expect(exp.data.drafts).toBeUndefined();expect(exp.data.checkin_revisions).toBeUndefined();
+ expect(exp.data.reports).toHaveLength(1);expect((exp.data.reports[0] as {doctor_id:string}).doctor_id).toBe(doctor.id);
+ expect((exp.data.card_entries.find(e=>(e as {id:string}).id==='e-scope-1') as {body:string}).body).toBe('');
+},60000);

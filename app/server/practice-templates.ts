@@ -43,9 +43,12 @@ function publicPractice(row:Row,media:Set<string>):CustomPractice{
 }
 async function mediaFor(db:D1Database,ids:string[]){
  const map=new Map<string,Set<string>>();if(!ids.length)return map;
- const placeholders=ids.map(()=> '?').join(',');
- const rows=await many<{practice_id:string;kind:string}>(db,`SELECT practice_id,kind FROM practice_media WHERE practice_id IN (${placeholders})`,...ids);
- for(const r of rows){if(!map.has(r.practice_id))map.set(r.practice_id,new Set());map.get(r.practice_id)!.add(r.kind);}
+ // Chunked: a doctor's whole library can pass a hundred practices, and D1 accepts at most a hundred bind parameters per query.
+ for(let offset=0;offset<ids.length;offset+=90){
+  const chunk=ids.slice(offset,offset+90),placeholders=chunk.map(()=> '?').join(',');
+  const rows=await many<{practice_id:string;kind:string}>(db,`SELECT practice_id,kind FROM practice_media WHERE practice_id IN (${placeholders})`,...chunk);
+  for(const r of rows){if(!map.has(r.practice_id))map.set(r.practice_id,new Set());map.get(r.practice_id)!.add(r.kind);}
+ }
  return map;
 }
 

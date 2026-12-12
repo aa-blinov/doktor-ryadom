@@ -11,7 +11,7 @@ import {openDoctorSection} from './doctor-navigation';
 // doctor review of a goal, overview and tabs, and mobile width.
 it('invitation links a patient to a doctor, the doctor reviews goals and the patient sees it',async()=>{
  const db=createDatabase(),origin='https://flows.test',env={DB:db.binding,ASSETS:{} as Fetcher},password='test-flows-password-long';
- const browser=await chromium.launch({executablePath:existsSync('/opt/google/chrome/chrome')?'/opt/google/chrome/chrome':undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||(existsSync('/opt/google/chrome/chrome')?'/opt/google/chrome/chrome':undefined),args:['--no-sandbox','--disable-dev-shm-usage']});
  const errors:string[]=[];
  async function request(path:string,body?:unknown,cookie?:string,method?:string){
   const r=await app.request(origin+'/api'+path,{method:method??(body===undefined?'GET':'POST'),headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:body===undefined?undefined:JSON.stringify(body)},env);

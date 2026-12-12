@@ -9,7 +9,7 @@ import {defaultPlan,today} from '../src/shared';
 
 it('pilot: patient goals and practice notes reach the clinician queue and can be reviewed',async()=>{
  const db=createDatabase(),origin='https://pilot.test',env={DB:db.binding,ASSETS:{} as Fetcher},password='test-pilot-password-long';
- const browser=await chromium.launch({executablePath:existsSync('/opt/google/chrome/chrome')?'/opt/google/chrome/chrome':undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||(existsSync('/opt/google/chrome/chrome')?'/opt/google/chrome/chrome':undefined),args:['--no-sandbox','--disable-dev-shm-usage']});
  const shots=resolve('../.impeccable/review');mkdirSync(shots,{recursive:true});const errors:string[]=[];
  async function request(path:string,body:unknown,cookie?:string,method='POST'){
   return app.request(origin+'/api'+path,{method,headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)},env);

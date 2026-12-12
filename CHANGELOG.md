@@ -17,6 +17,29 @@ All notable changes to doktor-ryadom. Versions are ordered newest first.
 
 - Nothing yet.
 
+## 0.3.2 - 2026-12-12
+
+### Fixed
+
+- The second-factor gate now allows only the exact setup routes. A broad `/api/account/` prefix let a password-only doctor or administrator session export the account, change the password, mint recovery codes or delete the account before the second factor existed; sessions opened before it was switched on are now ended when it is enabled, and minting recovery codes on a protected account requires a fresh code.
+- The doctor's export no longer exceeds the cabinet: no unsent drafts, no earlier revisions of today's check-in, only reports addressed to that doctor, and no body of a withdrawn card entry. The patient export fails closed on an unparseable follow-up row.
+- Restoring a closed goal obeys the same three-open-goals limit as creating one, atomically on the server and with the button disabled on the client.
+- A blocked-practices list over the old cap of forty no longer breaks every settings read and the background jobs: the cap is a payload guard, the server evicts the oldest block, and stored settings that no longer parse fall back to defaults instead of failing the request.
+- Notices are retried with backoff after a failed external delivery instead of being marked sent before any channel carried them, and one user's broken settings or plan no longer stops reminders, cleanup and the internal backup for everyone else.
+- The ±2 day windows for drafts, medication logs, experiences and reports are calendar days in the patient's own time zone, like the check-in window.
+- Booking requests made directly against the API obey the catalogue boundaries (not sooner than 30 minutes, not further than 14 days) and the five-pending limit inside the insert itself; a doctor can no longer confirm a request whose slot has already started.
+- Two administrators deciding the same verification request at once can no longer leave a rejected request with a verified doctor: the decision update is conditional on the request still being open.
+- Opening a patient's card no longer confirms the distress signal. Confirmation is an explicit doctor action with an audit entry, the card shows the unconfirmed signal, and parallel taps within a minute still count as one signal.
+- Reviews require a confirmed email address and a link to the doctor or a confirmed appointment, so a fresh account cannot rate every doctor in the catalogue.
+- The proxy proves itself to the app with a shared secret before its `X-Real-IP` is trusted for rate limits, and the app now sends `Strict-Transport-Security` and `Permissions-Policy` itself.
+- Operator scripts record their decisions in the audit log, backups sweep orphaned partial files, carry the push keys and prove a restore weekly, and the off-site service reports a dead bucket through its healthcheck instead of looking alive.
+
+### Changed
+
+- Node is 26 everywhere the project runs for real: the Docker image, CI and the type package agree, and `SECURITY.md` supports 0.3.x.
+- The release workflow builds and tests for real, packs the artefact and the Docker image with checksums, and publishes only its own version's changelog section.
+- The deletion screen now states the same retention as the agreement: copies are replaced within fourteen days, including the off-site ones.
+
 ## 0.3.1 — 2026-10-29
 
 ### Fixed

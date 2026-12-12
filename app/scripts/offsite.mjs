@@ -3,7 +3,7 @@
 // container itself stays offline. Usage: node scripts/offsite.mjs            (loop, hourly)
 //                                        node scripts/offsite.mjs decrypt <in.enc> <out.sqlite>
 import {createCipheriv,createDecipheriv,createHash,createHmac,randomBytes} from 'node:crypto';
-import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
+import {readFileSync,readdirSync,writeFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 
 const MAGIC=Buffer.from('RYB1'), PREFIX='ryadom/', NAME=/^ryadom-.+\.sqlite$/, REMOTE=/^ryadom\/ryadom-.+\.sqlite\.enc$/;
@@ -75,6 +75,13 @@ export async function syncOnce({request,directory,key,retainDays=14,log=console.
   await request('PUT',objectKey,{body:blob});
   log(`uploaded ${objectKey} (${blob.length} bytes)`);
  }
+ // The push keys travel with the copies, encrypted the same way and overwritten under one fixed name, so a restored server keeps its subscriptions.
+ const vapidPath=join(directory,'vapid.json');
+ if(existsSync(vapidPath)){
+  const blob=encryptBackup(readFileSync(vapidPath),key);
+  await request('PUT',`${PREFIX}vapid.json.enc`,{body:blob});
+  log(`uploaded ${PREFIX}vapid.json.enc (${blob.length} bytes)`);
+ }
  const all=await listKeys(request);
  const newestPerDay=new Map();
  for(const k of all)newestPerDay.set(dayOf(k),k);
@@ -105,7 +112,9 @@ if(isMain&&process.argv[2]==='decrypt'){
  const loop=async()=>{
   try{
    const config=configFromEnv(process.env);
-   await syncOnce({request:s3Client(config),directory,key:config.encryptionKey});
+   const result=await syncOnce({request:s3Client(config),directory,key:config.encryptionKey});
+   // The healthcheck reads this marker: a process alive with a dead bucket must look unhealthy, not fine.
+   try{writeFileSync(process.env.OFFSITE_HEALTH_FILE||'/tmp/offsite-ok.json',JSON.stringify({syncedAt:new Date().toISOString(),days:result.days}));}catch{/* the marker is a signal, not the backup itself */}
   }catch(e){console.error('Off-site backup failed:',e instanceof Error?e.message:'unknown error');}
  };
  void loop();

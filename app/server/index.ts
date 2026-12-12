@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { database, one, many, run, logAction } from './db';
 import { digest, randomToken, hashPassword, verifyPassword } from './auth';
 import { verifyTotp } from './totp';
-import { defaultPlan, defaultSettings, entrySchema, planSchema, settingsSchema, practiceRef, TERMS_VERSION, todayInTimezone, type User, type Entry, type PracticeLog, type Report } from '../src/shared';
+import { defaultPlan, defaultSettings, entrySchema, planSchema, settingsSchema, settingsOrDefault, practiceRef, TERMS_VERSION, todayInTimezone, DOCTOR_ONLY_FOLLOWUP_FIELDS, type User, type Entry, type PracticeLog, type Report } from '../src/shared';
 import { DEFAULT_TIMEZONE } from '../src/timezone';
 import type { Env } from './env';
 import {publicAccountRoutes,accountRoutes} from './account';
@@ -29,7 +29,7 @@ const authSchema = z.object({ email: z.string().trim().email().max(200).transfor
 const loginSchema = authSchema.extend({ code: z.string().trim().max(20).optional() });
 const registerSchema = authSchema.extend({ name: z.string().trim().min(2).max(80), role: z.enum(['patient','doctor'], { error: 'Выберите роль: пациент или врач.' }), consent: z.literal(true), adult: z.literal(true, { message: 'Регистрация доступна с 18 лет' }) });
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
-app.use('*', async (c,next) => { await next(); c.header('X-Content-Type-Options','nosniff'); c.header('Referrer-Policy','same-origin'); c.header('X-Frame-Options','DENY'); c.header('Content-Security-Policy',CSP); });
+app.use('*', async (c,next) => { await next(); c.header('X-Content-Type-Options','nosniff'); c.header('Referrer-Policy','same-origin'); c.header('X-Frame-Options','DENY'); c.header('Content-Security-Policy',CSP); c.header('Strict-Transport-Security','max-age=31536000; includeSubDomains'); c.header('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), usb=()'); });
 app.use('/api/*', async(c,next)=>bodyLimit({maxSize:binaryUploadLimit(c.req.method,c.req.path,c.req.header('Content-Type')||'')||(c.req.method==='POST'&&/^\/api\/patient\/assessments\/[^/]+$/.test(c.req.path)?65536:c.req.path==='/api/profile/documents'&&c.req.method==='POST'?7340032:c.req.path==='/api/profile/photo'&&c.req.method==='PUT'?200000:16000),onError:c=>c.json({error:'Слишком большой запрос'},413)})(c,next));
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store'); c.header('X-Content-Type-Options', 'nosniff'); c.header('Referrer-Policy', 'same-origin');
@@ -59,7 +59,7 @@ app.get('/api/invites/:token', async c => {
   if(!/^[a-f0-9]{64}$/i.test(token))return c.json({error:'Приглашение уже использовано или срок истёк. Попросите врача создать новое.'},404);
   const row = await one<{ name: string;id:string;blocked_at:number|null;specialist_verified_at:number|null }>(database(c.env), 'SELECT u.name,u.id,u.blocked_at,u.specialist_verified_at FROM invites i JOIN users u ON u.id=i.doctor_id WHERE i.token=? AND i.used=0 AND i.expires>?', await digest(token), Date.now());
   // A blocked doctor gets the same 404 as a spent invite, so the link does not tell that the doctor exists.
-  if (row?.blocked_at) return c.json({ error: 'Врач недоступен. Попросите другого врача.' }, 404);
+  if (row?.blocked_at) return c.json({ error: 'Приглашение уже использовано или срок истёк. Попросите врача создать новое.' }, 404);
   if (!row?.specialist_verified_at) return c.json({error:'Приглашение уже использовано или срок истёк. Попросите врача создать новое.'},404);
   return c.json({doctorName:row.name,doctorProfile:{...await doctorProfile(database(c.env),row.id),photoUrl:null,documents:[]}});
 });
@@ -75,11 +75,13 @@ async function newSession(c: Context<{ Bindings: Env; Variables: { user: User } 
 }
 app.post('/api/auth/register', async c => {
   const db = database(c.env); const data = registerSchema.safeParse(await c.req.json()); if (!data.success) return c.json({ error: data.error.issues[0].message }, 400);
-  if (!await limit(db, await digest('register:'+(c.req.header('CF-Connecting-IP') || 'local')))) return c.json({ error: 'Слишком много попыток. Попробуйте через 10 минут.' }, 429);
+  if (!await limit(db, await digest('register:'+(c.req.header('CF-Connecting-IP') || 'local'))) || !await limit(db, await digest('register-global'),60,3600000)) return c.json({ error: 'Слишком много попыток. Попробуйте через 10 минут.' }, 429);
   const { email, password, name, role } = data.data;
+  // Hash before the duplicate check, so a known email is not told apart from a new one by how fast the answer comes.
+  const hashed=await hashPassword(password);
   if (await one(db, 'SELECT id FROM users WHERE email=?', email)) return c.json({ error: 'Не удалось создать аккаунт. Проверьте данные или войдите, если аккаунт уже есть.' }, 409);
   const user = { id: crypto.randomUUID(), email, name, role, terms_version: TERMS_VERSION };
-  await db.batch([db.prepare('INSERT INTO users (id,email,name,role,password,created_at,terms_version) VALUES (?,?,?,?,?,?,?)').bind(user.id,email,name,role,await hashPassword(password),Date.now(),TERMS_VERSION), db.prepare('INSERT INTO settings (user_id,data) VALUES (?,?)').bind(user.id,JSON.stringify(defaultSettings))]);
+  await db.batch([db.prepare('INSERT INTO users (id,email,name,role,password,created_at,terms_version) VALUES (?,?,?,?,?,?,?)').bind(user.id,email,name,role,hashed,Date.now(),TERMS_VERSION), db.prepare('INSERT INTO settings (user_id,data) VALUES (?,?)').bind(user.id,JSON.stringify(defaultSettings))]);
   if (role === 'patient') await run(db, 'INSERT OR IGNORE INTO patient_cards (patient_id,created_at) VALUES (?,?)', user.id, Date.now());
   await logAction(db,user.id,'registration_consent',user.id); await newSession(c,user); return c.json({ user }, 201);
 });
@@ -91,6 +93,8 @@ app.post('/api/auth/login', async c => {
   const ok=row?await verifyPassword(data.data.password,row.password):await verifyPassword(data.data.password,'scrypt:16384:8:5:'+('0'.repeat(64))+':'+'0'.repeat(64));
   if (!row || !ok) return c.json({ error: 'Неверный email или пароль.' }, 401);
   if (row.blocked_at) return c.json({ error: 'Аккаунт заблокирован. Обратитесь к администратору.' }, 403);
+  // An enabled flag without its secret is a broken account state: fail closed instead of silently skipping the second factor.
+  if (row.totp_enabled_at && !row.totp_secret) return c.json({ error: 'Код неверный или уже использован. Введите новый код.' }, 401);
   if (row.totp_enabled_at && row.totp_secret) {
     // Second factor: 428 asks the client for the code; a used time step is rejected so a seen code cannot be replayed.
     const code = (data.data.code || '').replace(/\s/g, '');
@@ -111,7 +115,8 @@ app.use('/api/*', async (c,next) => {
   const { blocked_at: _blocked, totp_enabled_at, ...user } = row;
   const staff = user.role === 'doctor' || user.role === 'admin';
   const open = new URL(c.req.url).pathname;
-  const setupOnly = open === '/api/me' || open === '/api/auth/logout' || open.startsWith('/api/account/');
+  // Exact setup routes only: a broad /api/account/ prefix let a password-only staff session export data, change the password, mint recovery codes or delete the account before the second factor existed.
+  const setupOnly = open === '/api/me' || open === '/api/auth/logout' || open === '/api/account/totp' || open === '/api/account/totp/setup' || open === '/api/account/totp/enable';
   if (staff && !totp_enabled_at && !setupOnly) return c.json({ error: 'Включите вход с кодом, чтобы пользоваться кабинетом.', code: 'totp_required' }, 403);
   c.set('user', { ...user, totp_enabled: !!totp_enabled_at } as User); await next();
 });
@@ -125,11 +130,11 @@ app.post('/api/auth/logout', async c => { const body=await c.req.json().catch(()
 accountRoutes(app);
 notificationRoutes(app);
 profileRoutes(app);profileVideoRoutes(app);practiceTemplateRoutes(app);profileDocumentRoutes(app);
-app.get('/api/settings', async c => { const row = await one<{ data: string }>(database(c.env),'SELECT data FROM settings WHERE user_id=?',c.get('user').id); return c.json({ settings: settingsSchema.parse(row ? JSON.parse(row.data) : defaultSettings) }); });
+app.get('/api/settings', async c => { const row = await one<{ data: string }>(database(c.env),'SELECT data FROM settings WHERE user_id=?',c.get('user').id); return c.json({ settings: settingsOrDefault(row?.data) }); });
 app.put('/api/settings', async c => { const data = settingsSchema.safeParse(await c.req.json()); if (!data.success) return c.json({ error:'Проверьте настройки.' },400); const user=c.get('user'); const settings={...data.data,reminderEmail:data.data.reminderEmail&&!!user.email_verified_at}; await run(database(c.env),'INSERT INTO settings (user_id,data) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data',user.id,JSON.stringify(settings)); return c.json({ settings }); });
 app.use('/api/patient/*', async(c,next) => { if(c.get('user').role!=='patient') return c.json({ error:'Этот раздел доступен пациенту.' },403); await next(); });
 // Doctor-only parts of a recommendation never leave the server for the patient.
-function patientFollowup<T extends {data:Record<string,unknown>}>(f:T):T{const shown:Record<string,unknown>={...f.data};for(const k of ['complaints','objective','dynamicsNote','diagnosis','visitAt'])delete shown[k];return {...f,data:shown} as T;}
+function patientFollowup<T extends {data:Record<string,unknown>}>(f:T):T{const shown:Record<string,unknown>={...f.data};for(const k of DOCTOR_ONLY_FOLLOWUP_FIELDS)delete shown[k];return {...f,data:shown} as T;}
 async function patientData(db: D1Database, id: string, viewer: 'patient' | 'doctor' = 'patient') {
   const [entries,practices,plan,settings,doctor,reports,lastSos,count] = await Promise.all([
     many<Entry>(db,'SELECT * FROM checkins WHERE patient_id=? ORDER BY date DESC LIMIT 365',id), many<PracticeLog>(db,'SELECT * FROM practices WHERE patient_id=? ORDER BY completed_at DESC LIMIT 100',id), one<{ data:string }>(db,'SELECT data FROM plans WHERE patient_id=?',id), one<{ data:string }>(db,'SELECT data FROM settings WHERE user_id=?',id), one<{ id:string;name:string }>(db,'SELECT u.id,u.name FROM links l JOIN users u ON u.id=l.doctor_id WHERE l.patient_id=? AND l.revoked_at IS NULL',id), many<{id:string;doctor_id:string;from_date:string;to_date:string;payload:string;created_at:number;reviewed_at:number|null}>(db,'SELECT * FROM reports WHERE patient_id=? ORDER BY created_at DESC LIMIT 30',id),
@@ -140,7 +145,7 @@ async function patientData(db: D1Database, id: string, viewer: 'patient' | 'doct
   ]);
   const customPractices=await customPracticesFor(db,plan?(JSON.parse(plan.data).practices as string[]):[]);
   const care=await careData(db,id);
-  return { ...care,followups:viewer==='patient'?care.followups.map(patientFollowup):care.followups,customPractices,reports:reports.map(({payload,...row})=>({...row,...JSON.parse(payload)})) as Report[], entries: entries.map(e=>({...e,sleepContext:(e as unknown as {sleep_context:string}).sleep_context,habit:e.habit===null?null:Boolean(e.habit)})),practices,plan:plan?JSON.parse(plan.data):defaultPlan,settings:settingsSchema.parse(settings?JSON.parse(settings.data):defaultSettings),doctor:doctor?{...doctor,profile:await doctorProfile(db,doctor.id)}:null,lastSosAt:lastSos?.created_at??null,entriesTruncated:(count?.total??0)>entries.length };
+  return { ...care,followups:viewer==='patient'?care.followups.map(patientFollowup):care.followups,customPractices,reports:reports.map(({payload,...row})=>({...row,...JSON.parse(payload)})) as Report[], entries: entries.map(e=>({...e,sleepContext:(e as unknown as {sleep_context:string}).sleep_context,habit:e.habit===null?null:Boolean(e.habit)})),practices,plan:plan?JSON.parse(plan.data):defaultPlan,settings:settingsOrDefault(settings?.data),doctor:doctor?{...doctor,profile:await doctorProfile(db,doctor.id)}:null,lastSosAt:lastSos?.created_at??null,entriesTruncated:(count?.total??0)>entries.length };
 }
 patientCareRoutes(app);
 // The patient's own day: the check-in window follows the time zone from the settings.
@@ -160,10 +165,11 @@ app.post('/api/patient/checkins', async c => {
   return c.json({ ok:true },201);
 });
 app.post('/api/patient/sos', async c => { const db=database(c.env),id=c.get('user').id;
-  // A second tap within a minute is the same signal: one event, one notification to the doctor.
-  if(!await one(db,'SELECT id FROM sos_events WHERE patient_id=? AND created_at>?',id,Date.now()-60000)){
-    const now=Date.now();
-    await run(db,'INSERT INTO sos_events (id,patient_id,created_at) VALUES (?,?,?)',crypto.randomUUID(),id,now);await logAction(db,id,'sos_alert',id);
+  const now=Date.now();
+  // A second tap within a minute is the same signal. The conditional insert keeps that true for parallel taps too, not only sequential ones.
+  const inserted=await run(db,'INSERT INTO sos_events (id,patient_id,created_at) SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM sos_events WHERE patient_id=? AND created_at>?)',crypto.randomUUID(),id,now,id,now-60000);
+  if(inserted.meta.changes){
+    await logAction(db,id,'sos_alert',id);
     // The doctor has to learn about the signal; the text carries no diagnosis and no name.
     const doctor=await one<{doctor_id:string}>(db,'SELECT doctor_id FROM links WHERE patient_id=? AND revoked_at IS NULL',id);
     if(doctor){await queueNotice(db,`sos:${id}:${now}`,doctor.doctor_id,'Пациент отправил сигнал «Мне сейчас плохо». Откройте карточку пациента.','/#/patients',now);await sendNow(db,c.env);}
@@ -174,13 +180,16 @@ app.post('/api/patient/practices', async c => {
   const db=database(c.env),id=c.get('user').id; const current=await patientData(db,id);
   if(!current.plan.practices.includes(data.data.practiceId)||current.settings.blockedPractices.includes(data.data.practiceId)) return c.json({ error:'Практика отключена в вашем плане.' },403);
   const statements=[db.prepare('INSERT INTO practices (id,patient_id,practice_id,feedback,completed_at,note) VALUES (?,?,?,?,?,?)').bind(crypto.randomUUID(),id,data.data.practiceId,data.data.feedback,Date.now(),data.data.note)];
-  if(data.data.feedback==='unpleasant') { const settings={...current.settings,blockedPractices:[...new Set([...current.settings.blockedPractices,data.data.practiceId])]}; statements.push(db.prepare('INSERT INTO settings (user_id,data) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data').bind(id,JSON.stringify(settings))); }
+  if(data.data.feedback==='unpleasant') { const blocked=[...new Set([...current.settings.blockedPractices,data.data.practiceId])].slice(-200); const settings={...current.settings,blockedPractices:blocked}; if(settingsSchema.safeParse(settings).success)statements.push(db.prepare('INSERT INTO settings (user_id,data) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data').bind(id,JSON.stringify(settings))); }
   await db.batch(statements); return c.json({ ok:true },201);
 });
 app.post('/api/patient/reports', async c => {
   const parsed=z.object({days:z.union([z.literal(14),z.literal(30)]).optional(),fromDate:entrySchema.shape.date.optional(),endDate:entrySchema.shape.date}).safeParse(await c.req.json());
-  if(!parsed.success||Math.abs(Date.parse(parsed.data.endDate)-Date.now())>2*86400000)return c.json({error:'Проверьте период сводки.'},400);
-  const db=database(c.env),patientId=c.get('user').id,current=await patientData(db,patientId);
+  const db=database(c.env),patientId=c.get('user').id;
+  // The report end follows the patient's calendar day, like the check-in window, not UTC milliseconds from now.
+  const endToday=await patientToday(db,patientId),endOldest=new Date(Date.parse(endToday)-2*86400000).toISOString().slice(0,10);
+  if(!parsed.success||parsed.data.endDate>endToday||parsed.data.endDate<endOldest)return c.json({error:'Проверьте период сводки.'},400);
+  const current=await patientData(db,patientId);
   if(!current.doctor)return c.json({error:'Сначала подключите врача в настройках.'},403);
   const toDate=parsed.data.endDate;
   const fromDate=parsed.data.fromDate??new Date(Date.parse(toDate)-((parsed.data.days??14)-1)*86400000).toISOString().slice(0,10);
@@ -200,12 +209,12 @@ app.post('/api/patient/accept', async c => {
   const db=database(c.env),id=c.get('user').id,token=await digest(data.data.token);
   const invite=await one<{doctor_id:string;blocked_at:number|null}>(db,'SELECT i.doctor_id,u.blocked_at FROM invites i JOIN users u ON u.id=i.doctor_id WHERE u.specialist_verified_at IS NOT NULL AND i.token=? AND i.used=0 AND i.expires>?',token,Date.now()); if(!invite) return c.json({ error:'Приглашение недействительно или уже использовано.' },404);
   // A blocked doctor is refused with the same 404 as an unknown invite, so the patient learns nothing about the doctor.
-  if(invite.blocked_at) return c.json({ error:'Врач недоступен. Попросите другого врача.' },404);
+  if(invite.blocked_at) return c.json({ error:'Приглашение недействительно или уже использовано.' },404);
   const link=await one(db,'SELECT patient_id FROM links WHERE patient_id=? AND revoked_at IS NULL',id); if(link) return c.json({ error:'У вас уже подключён врач. Сначала отзовите предыдущий доступ.' },409);
   const acceptedAt=Date.now();
   const source='SELECT i.doctor_id FROM invites i JOIN users u ON u.id=i.doctor_id WHERE i.token=? AND i.used=0 AND i.expires>? AND u.specialist_verified_at IS NOT NULL AND u.blocked_at IS NULL';
   const insert=db.prepare(`INSERT INTO links(patient_id,doctor_id,accepted_at,revoked_at) SELECT ?,doctor_id,?,NULL FROM (${source}) WHERE 1 ON CONFLICT(patient_id) DO UPDATE SET doctor_id=excluded.doctor_id,accepted_at=excluded.accepted_at,revoked_at=NULL WHERE links.revoked_at IS NOT NULL`);
-  const statements=[insert.bind(id,acceptedAt,token,Date.now()),db.prepare('DELETE FROM plans WHERE patient_id=? AND changes()=1').bind(id),db.prepare('DELETE FROM drafts WHERE patient_id=? AND EXISTS(SELECT 1 FROM links WHERE patient_id=? AND doctor_id=? AND accepted_at=? AND revoked_at IS NULL)').bind(id,id,invite.doctor_id,acceptedAt),db.prepare('UPDATE invites SET used=1,raw=NULL WHERE token=? AND used=0 AND EXISTS(SELECT 1 FROM links WHERE patient_id=? AND doctor_id=? AND accepted_at=? AND revoked_at IS NULL)').bind(token,id,invite.doctor_id,acceptedAt)];
+  const statements=[insert.bind(id,acceptedAt,token,Date.now()),db.prepare('DELETE FROM plans WHERE patient_id=? AND changes()=1').bind(id),db.prepare('DELETE FROM drafts WHERE patient_id=? AND EXISTS(SELECT 1 FROM links WHERE patient_id=? AND doctor_id=? AND accepted_at=? AND revoked_at IS NULL)').bind(id,id,invite.doctor_id,acceptedAt),db.prepare('UPDATE invites SET used=1 WHERE token=? AND used=0 AND EXISTS(SELECT 1 FROM links WHERE patient_id=? AND doctor_id=? AND accepted_at=? AND revoked_at IS NULL)').bind(token,id,invite.doctor_id,acceptedAt)];
   const result=await db.batch(statements);
   if(!result[0].meta.changes)return c.json({error:'Приглашение уже использовано. Попросите врача создать новое.'},409);
   await logAction(db,id,'grant_access',invite.doctor_id);
@@ -232,7 +241,7 @@ app.post('/api/doctor/invites', async c => {
 app.delete('/api/doctor/invites/:id', async c => {
   const db=database(c.env),id=Number(c.req.param('id'));
   if(!Number.isInteger(id)||id<=0)return c.json({error:'Приглашение не найдено.'},404);
-  const result=await run(db,'UPDATE invites SET used=1,raw=NULL WHERE rowid=? AND doctor_id=? AND used=0',id,c.get('user').id);
+  const result=await run(db,'UPDATE invites SET used=1 WHERE rowid=? AND doctor_id=? AND used=0',id,c.get('user').id);
   if(!result.meta.changes)return c.json({error:'Приглашение уже использовано или отозвано.'},404);
   await logAction(db,c.get('user').id,'revoke_invite',String(id));
   return c.json({ok:true});
@@ -242,7 +251,9 @@ doctorCareRoutes(app);
 surveyRoutes(app);
 verificationRoutes(app);directoryRoutes(app);bookingRoutes(app);cardRoutes(app);inboxRoutes(app);
 adminRoutes(app);
-app.get('/api/doctor/patients/:id/data', async c => { const id=c.req.param('id'),db=database(c.env); await logAction(db,c.get('user').id,'view_patient',id); await run(db,'UPDATE sos_events SET acknowledged_at=?,acknowledged_by=? WHERE patient_id=? AND acknowledged_at IS NULL',Date.now(),c.get('user').id,id); const data=await patientData(db,id,'doctor'); const patient=await one<{id:string;name:string}>(db,'SELECT id,name FROM users WHERE id=?',id); const reports=await many<{payload:string}>(db,'SELECT * FROM reports WHERE patient_id=? AND doctor_id=? ORDER BY (reviewed_at IS NULL) DESC,created_at DESC LIMIT 30',id,c.get('user').id); return c.json({ ...data,draft:null,reports:reports.map(({payload,...row})=>({...row,...JSON.parse(payload)})),patient:{...patient,profile:await patientProfile(db,id)} }); });
+// Opening the card only views it. Confirming the distress signal is a separate, explicit act by the doctor, so a signal cannot look handled because the card was opened for another reason.
+app.post('/api/doctor/patients/:id/sos/acknowledge', async c => { const id=c.req.param('id'),db=database(c.env); const changed=await run(db,'UPDATE sos_events SET acknowledged_at=?,acknowledged_by=? WHERE patient_id=? AND acknowledged_at IS NULL',Date.now(),c.get('user').id,id); if(changed.meta.changes)await logAction(db,c.get('user').id,'sos_acknowledge',id); return c.json({ok:true,acknowledged:changed.meta.changes}); });
+app.get('/api/doctor/patients/:id/data', async c => { const id=c.req.param('id'),db=database(c.env); await logAction(db,c.get('user').id,'view_patient',id); const data=await patientData(db,id,'doctor'); const openSos=await one<{at:number|null;count:number}>(db,'SELECT max(created_at) AS at,count(*) AS count FROM sos_events WHERE patient_id=? AND acknowledged_at IS NULL',id); const patient=await one<{id:string;name:string}>(db,'SELECT id,name FROM users WHERE id=?',id); const reports=await many<{payload:string}>(db,'SELECT * FROM reports WHERE patient_id=? AND doctor_id=? ORDER BY (reviewed_at IS NULL) DESC,created_at DESC LIMIT 30',id,c.get('user').id); return c.json({ ...data,openSosAt:openSos?.at??null,openSosCount:openSos?.count??0,draft:null,reports:reports.map(({payload,...row})=>({...row,...JSON.parse(payload)})),patient:{...patient,profile:await patientProfile(db,id)} }); });
 app.post('/api/doctor/patients/:id/reports/:reportId/review', async c => {
  const db=database(c.env),report=await one<{id:string}>(db,'SELECT id FROM reports WHERE id=? AND patient_id=? AND doctor_id=?',c.req.param('reportId'),c.req.param('id'),c.get('user').id);
  if(!report)return c.json({error:'Сводка недоступна.'},404);

@@ -108,6 +108,7 @@ export function AppointmentOverview({data,onOpen,patientId,onSaved}:{data:Patien
       </dd>
      </div>)}
     </dl>
+    <p className="muted small">Направление среднего значения само по себе не является клинической оценкой: его значимость определяет врач.</p>
    </section>
   </div>
 

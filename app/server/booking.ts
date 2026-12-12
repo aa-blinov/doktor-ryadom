@@ -1,7 +1,7 @@
 import type {Hono} from 'hono';
 import {z} from 'zod';
 import type {Env} from './env';
-import type {User} from '../src/shared';
+import {entrySchema,type User} from '../src/shared';
 import {one,many,run,logAction,database} from './db';
 import {storedProfile} from './profiles';
 import {queueVisitEvent,sendNow,type VisitEvent} from './notices';
@@ -15,7 +15,7 @@ const SLOT_TAKEN='Этот слот уже занят или недоступе�
 const VERIFIED_DOCTOR="u.role='doctor' AND u.specialist_verified_at IS NOT NULL AND u.blocked_at IS NULL";
 
 const timeOfDay=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/,'Укажите время в формате ЧЧ:ММ');
-const dateOnly=z.string().regex(/^\d{4}-\d{2}-\d{2}$/,'Укажите дату');
+const dateOnly=z.string().refine(v=>entrySchema.shape.date.safeParse(v).success,'Укажите дату');
 const generateSchema=z.object({
  dateFrom:dateOnly,dateTo:dateOnly,
  weekdays:z.array(z.number().int().min(1).max(7)).min(1,'Выберите хотя бы один день недели'),
@@ -104,7 +104,9 @@ export function bookingRoutes(app:App){
   const from=action==='cancel'?'confirmed':'pending', to=action==='confirm'?'confirmed':action==='decline'?'declined':'cancelled';
   app.post(`/api/doctor/appointments/:id/${action}`,async c=>{
    const db=database(c.env),doctor=c.get('user').id,id=c.req.param('id');
-   const r=await run(db,'UPDATE appointment_requests SET status=?,decided_at=? WHERE id=? AND doctor_id=? AND status=?',to,Date.now(),id,doctor,from);
+   // A confirmation must not land on a slot that has already started.
+    const guard=action==='confirm'?' AND EXISTS(SELECT 1 FROM doctor_slots s WHERE s.id=appointment_requests.slot_id AND s.starts_at>?)':'';
+    const r=await run(db,`UPDATE appointment_requests SET status=?,decided_at=? WHERE id=? AND doctor_id=? AND status=?${guard}`,...[to,Date.now(),id,doctor,from],...(action==='confirm'?[Date.now()]:[]));
    if(!r.meta.changes)return c.json({error:'Заявка уже обработана или не найдена'},409);
    await logAction(db,doctor,`appointment_${action}`,id);
    const event:VisitEvent=action==='confirm'?'confirmed':action==='decline'?'declined':'cancelled_by_doctor';
@@ -131,24 +133,30 @@ export function bookingRoutes(app:App){
  app.post('/api/patient/appointments',async c=>{
   const parsed=reasonSchema.safeParse(await c.req.json());if(!parsed.success)return c.json({error:parsed.error.issues[0].message},400);
   const db=database(c.env),patient=c.get('user').id,{slotId,reason}=parsed.data;
-  const pending=await one<{count:number}>(db,"SELECT COUNT(*) AS count FROM appointment_requests WHERE patient_id=? AND status='pending'",patient);
-  if((pending?.count??0)>=MAX_PENDING_PER_PATIENT)return c.json({error:'У вас уже несколько заявок без ответа. Дождитесь решения врачей'},409);
+  // The pending limit is enforced inside the insert below, together with the booking boundaries, so parallel requests cannot slip past either.
+  
   const id=crypto.randomUUID();
   let r;
   const patientTz=await viewerZone(db,patient);
+  const now=Date.now();
   try{
    r=await run(db,
     `INSERT INTO appointment_requests (id,slot_id,patient_id,doctor_id,reason,status,created_at,patient_tz)
      SELECT ?,s.id,?,s.doctor_id,?,'pending',?,? FROM doctor_slots s
-     WHERE s.id=? AND s.status='open' AND s.starts_at>?
+     WHERE s.id=? AND s.status='open' AND s.starts_at>? AND s.starts_at<?
+     AND (SELECT COUNT(*) FROM appointment_requests WHERE patient_id=? AND status='pending')<?
      AND EXISTS(SELECT 1 FROM users u WHERE u.id=s.doctor_id AND ${VERIFIED_DOCTOR})`,
-    id,patient,reason,Date.now(),patientTz,slotId,Date.now());
+    id,patient,reason,now,patientTz,slotId,now+30*60000,now+BOOK_AHEAD_DAYS*DAY,patient,MAX_PENDING_PER_PATIENT);
   }catch(e){
    // The partial unique index refuses a second active request for the same slot.
    if(String(e).includes('UNIQUE'))return c.json({error:SLOT_TAKEN},409);
    throw e;
   }
-  if(!r.meta.changes)return c.json({error:SLOT_TAKEN},409);
+  if(!r.meta.changes){
+   const pending=await one<{count:number}>(db,"SELECT COUNT(*) AS count FROM appointment_requests WHERE patient_id=? AND status='pending'",patient);
+   if((pending?.count??0)>=MAX_PENDING_PER_PATIENT)return c.json({error:'У вас уже несколько заявок без ответа. Дождитесь решения врачей'},409);
+   return c.json({error:SLOT_TAKEN},409);
+  }
   await logAction(db,patient,'appointment_request',id);
   await queueVisitEvent(db,id,'requested'); await sendNow(db,c.env);
   return c.json({id,status:'pending'},201);

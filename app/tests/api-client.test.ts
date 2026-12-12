@@ -30,3 +30,8 @@ it('also times out when response headers arrive but the body stalls',async()=>{
  await vi.advanceTimersByTimeAsync(20000);await pending;
  expect(vi.getTimerCount()).toBe(0);
 });
+
+it('a non-JSON success response is an error, not data',async()=>{
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('<html>Рядом</html>')));
+ await expect(api('/patient/data')).rejects.toEqual(new ApiError('Сервер вернул неожиданный ответ. Попробуйте ещё раз.',200));
+});

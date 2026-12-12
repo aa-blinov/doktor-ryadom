@@ -6,7 +6,7 @@
 
 web
 
-The application is a progressive web app: React 19 with Mantine 8 on the front, a Hono API, and one SQLite file. It ships as a Docker container on Node 22, and it also builds as a Cloudflare Worker with D1. The interface is Russian. The product is called Рядом, and the domain in use is `doktor-ryadom.duckdns.org`.
+The application is a progressive web app: React 19 with Mantine 8 on the front, a Hono API, and one SQLite file. It ships as a Docker container on Node 26, and it also builds as a Cloudflare Worker with D1 for local development (the Worker variant has no cron, and D1 row and bind-parameter limits make it unsuitable as the production target). The interface is Russian. The product is called Рядом, and the domain in use is `doktor-ryadom.duckdns.org`.
 
 ## Users
 

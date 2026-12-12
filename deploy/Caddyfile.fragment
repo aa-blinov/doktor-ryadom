@@ -5,5 +5,7 @@ doktor-ryadom.duckdns.org {
     encode zstd gzip
     reverse_proxy 172.40.0.30:3000 {
         import proxy_headers
+        # The app trusts X-Real-IP only from a proxy proving itself with this secret (set RYADOM_PROXY_SECRET on both the Caddy container and the app).
+        header_up X-Ryadom-Proxy-Secret {env.RYADOM_PROXY_SECRET}
     }
 }

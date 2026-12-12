@@ -8,7 +8,7 @@ import {createDatabase} from './db-adapter';
 // One scenario per role, each in its own browser session against the same database.
 it('patient, doctor and administrator complete their core flows without page errors',async()=>{
  const db=createDatabase(),origin='https://roles.test',env={DB:db.binding,ASSETS:{} as Fetcher},password='test-roles-password-long';
- const browser=await chromium.launch({executablePath:existsSync('/opt/google/chrome/chrome')?'/opt/google/chrome/chrome':undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||(existsSync('/opt/google/chrome/chrome')?'/opt/google/chrome/chrome':undefined),args:['--no-sandbox','--disable-dev-shm-usage']});
  const errors:string[]=[];
  async function request(path:string,body?:unknown,cookie?:string,method?:string){
   const r=await app.request(origin+'/api'+path,{method:method??(typeof body==='undefined'?'GET':'POST'),headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:typeof body==='undefined'?undefined:JSON.stringify(body)},env);

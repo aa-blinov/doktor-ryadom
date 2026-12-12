@@ -55,7 +55,7 @@ it('a booking queues notices for both sides, delivered once, with the clinic clo
 it('reminders go to both sides an hour before, and a stale pending request expires',async()=>{
  const doctor=await register('doctor','ntc-doc2@example.com','Тимур Врачев');
  const patient=await register('patient','ntc-pat2@example.com','Аня Пациентова');
- const soon=slot(doctor.id,Date.now()+30*60000);
+ const soon=slot(doctor.id,Date.now()+50*60000);
  const apptId=(await (await request('/patient/appointments',{json:{slotId:soon,reason:''},cookie:patient.cookie})).json() as {id:string}).id;
  await request(`/doctor/appointments/${apptId}/confirm`,{json:{},cookie:doctor.cookie});
  await sweepVisits(db.binding,Date.now());

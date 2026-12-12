@@ -13,8 +13,14 @@ export const practiceRef=z.string().max(60).refine(isPracticeRef,'Неизвес
 export const planSchema = z.object({ frequency: z.enum(['daily', 'three', 'weekly']), sleep: z.boolean(), anxiety: z.boolean(), energy: z.boolean(), functioning: z.boolean(), practices: z.array(practiceRef).max(40), habit: z.string().trim().max(180) });
 export const defaultPlan = { frequency: 'daily' as const, sleep: true, anxiety: true, energy: false, functioning: true, practices: [] as string[], habit: '' };
 export type Plan = z.infer<typeof planSchema>;
-export const settingsSchema = z.object({ reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), paused: z.boolean(), blockedPractices: z.array(practiceRef).max(40), timezone:z.string().max(80).refine(v=>{try{new Intl.DateTimeFormat('en',{timeZone:v});return true;}catch{return false;}},'Проверьте часовой пояс').default('Asia/Almaty'), reminderEmail:z.boolean().default(false), reminderPush:z.boolean().default(false), reportNotifications:z.boolean().default(false) , visitNotifications:z.boolean().default(true) });
+// Blocked practices accumulate over every plan the patient ever had, so the cap is a payload guard, not the plan size: the server evicts the oldest beyond it instead of breaking the whole settings row.
+export const settingsSchema = z.object({ reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), paused: z.boolean(), blockedPractices: z.array(practiceRef).max(200), timezone:z.string().max(80).refine(v=>{try{new Intl.DateTimeFormat('en',{timeZone:v});return true;}catch{return false;}},'Проверьте часовой пояс').default('Asia/Almaty'), reminderEmail:z.boolean().default(false), reminderPush:z.boolean().default(false), reportNotifications:z.boolean().default(false) , visitNotifications:z.boolean().default(true) });
 export const defaultSettings = { reminderTime: '20:00', paused: false, blockedPractices: [] as string[], timezone:'Asia/Almaty',reminderEmail:false,reminderPush:false,reportNotifications:false,visitNotifications:true };
+// A stored settings row that no longer parses must not take the patient, the doctor and the background jobs down with it: fall back to defaults, which the next settings save replaces.
+export function settingsOrDefault(raw:unknown):z.infer<typeof settingsSchema>{
+ try{const parsed=settingsSchema.safeParse(typeof raw==='string'?JSON.parse(raw):raw);if(parsed.success)return parsed.data;}catch{/* fall through to defaults */}
+ return {...defaultSettings,blockedPractices:[...defaultSettings.blockedPractices]};
+}
 export type Settings = z.infer<typeof settingsSchema>;
 export const entrySchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v, 'Некорректная дата'), mood: z.number().int().min(1).max(5), sleep: z.number().min(0).max(24).nullable(), anxiety: z.number().int().min(0).max(4).nullable(), energy: z.number().int().min(1).max(5).nullable(), functioning: z.number().int().min(1).max(3).nullable(), sleepContext: z.enum(['tired', 'usual', 'active']).nullable(), note: z.string().trim().max(2000), habit: z.boolean().nullable() });
 export type EntryInput = z.infer<typeof entrySchema>;
@@ -34,7 +40,7 @@ export type Goal={id:string;title:string;reason:string;created_at:number;closed_
 export type GoalLog={id:string;goal_id:string;status:'step'|'difficult'|'reached';note:string;created_at:number;reviewed_at:number|null;reviewer_id:string|null};
 export type Report = { id: string; doctor_id: string; from_date: string; to_date: string; created_at: number; reviewed_at: number | null; entries: Entry[]; practices: PracticeLog[]; plan: Plan;assessments?:Assessment[];medications?:Medication[];medicationLogs?:MedicationLog[];experiences?:Experience[];followups?:Followup[];goals?:Goal[];goalLogs?:GoalLog[] };
 export type CustomPractice={id:string;title:string;subtitle:string;minutes:number;category:string;basis:string;description:string;steps:{title:string;text:string}[];archived:boolean;photoUrl:string|null;videoUrl:string|null};
-export type PatientData = { lastSosAt?: number | null; entriesTruncated?: boolean; customPractices?: CustomPractice[]; reports: Report[]; entries: Entry[]; practices: PracticeLog[]; plan: Plan; settings: Settings; doctor: { id: string; name: string;profile?:DoctorProfile } | null;draft:CheckinDraft|null;assessments:Assessment[];followups:Followup[];medications:Medication[];medicationLogs:MedicationLog[];experiences:Experience[];goals?:Goal[];goalLogs?:GoalLog[] };
+export type PatientData = { lastSosAt?: number | null; openSosAt?: number | null; openSosCount?: number; entriesTruncated?: boolean; customPractices?: CustomPractice[]; reports: Report[]; entries: Entry[]; practices: PracticeLog[]; plan: Plan; settings: Settings; doctor: { id: string; name: string;profile?:DoctorProfile } | null;draft:CheckinDraft|null;assessments:Assessment[];followups:Followup[];medications:Medication[];medicationLogs:MedicationLog[];experiences:Experience[];goals?:Goal[];goalLogs?:GoalLog[] };
 export type PatientRow = { id: string; name: string; last_date: string | null; last_mood: number | null; count: number; pending_reports: number;pending_assessments:number;pending_safety?:number;pending_practices?:number;pending_goals?:number;open_sos?:number };
 // ponytail: рабочие пороги без клинического утверждения (не проверены психиатром). Настроение 1-2 это «Очень тяжело» и «Тяжело». Сверить до пилота.
 export const attentionRules={silentDays:3,lowMood:2};
@@ -64,7 +70,7 @@ export const DYNAMICS_LABEL:Record<(typeof DYNAMICS)[number],string>={improved:'
 // The visit part (complaints, objective data, dynamics, diagnosis) is the clinician's record. The patient sees the recommendation, goal, next visit and dynamics only.
 export const followupSchema=z.object({
  notes:z.string().trim().min(1).max(3000),goal:z.string().trim().max(300),nextDate:entrySchema.shape.date.nullable(),contact:z.string().trim().max(500),
- visitAt:z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).nullable().default(null),
+ visitAt:z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).refine(v=>{const [date,time]=v.split('T');const [h,m]=time.split(':').map(Number);return entrySchema.shape.date.safeParse(date).success&&h<=23&&m<=59;},'Проверьте дату и время осмотра').nullable().default(null),
  complaints:z.string().trim().max(2000).default(''),
  objective:z.string().trim().max(2000).default(''),
  dynamics:z.enum(DYNAMICS).default('not_assessed'),

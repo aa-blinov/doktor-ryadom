@@ -60,7 +60,9 @@ export function verificationRoutes(app:App){
   if(decision==='approve'&&!req.kind)return c.json({error:'Укажите тип специалиста (психолог, психотерапевт или психиатр) до подтверждения.'},400);
   const status=decision==='approve'?'approved':decision==='needs_info'?'needs_info':'rejected';
   const noteOut=decision==='approve'&&!cleanNote?req.admin_note??'':cleanNote;
-  await run(db,'UPDATE specialist_requests SET status=?,admin_note=?,reviewer_id=?,updated_at=? WHERE id=?',status,noteOut,admin,now,c.req.param('id'));
+  // The decision is conditional on the request still being open, so two administrators deciding at once cannot leave a rejected request with a verified doctor: the second update changes nothing and is refused here instead.
+  const decided=await run(db,"UPDATE specialist_requests SET status=?,admin_note=?,reviewer_id=?,updated_at=? WHERE id=? AND status IN ('pending','needs_info')",status,noteOut,admin,now,c.req.param('id'));
+  if(!decided.meta.changes)return c.json({error:'Заявка уже решена.'},409);
   if(decision==='approve')await run(db,'UPDATE users SET specialist_verified_at=?,specialty_kind=? WHERE id=?',now,req.kind,req.doctor_id);
   // The decision itself is the event, and the subject is the doctor, not the request row:
   // the audit join looks users up by subject id, so a request id showed no name at all.

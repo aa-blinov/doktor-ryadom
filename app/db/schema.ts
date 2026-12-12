@@ -1,3 +1,5 @@
+// Hand-written SQL in drizzle/ is the migration truth and the runtime never imports this file.
+// This declaration lagged behind the migrations once (tables from 0008 on were missing), so do not run db:generate from it until it is brought back in sync with a migrated database; a generated diff would re-create what already exists.
 import { sqliteTable, text, integer, real, uniqueIndex } from 'drizzle-orm/sqlite-core';
 export const users = sqliteTable('users', { id: text('id').primaryKey(), email: text('email').notNull().unique(), name: text('name').notNull(), role: text('role', { enum: ['patient', 'doctor'] }).notNull(), password: text('password').notNull(), createdAt: integer('created_at').notNull(), emailVerifiedAt: integer('email_verified_at'), specialistVerifiedAt: integer('specialist_verified_at') });
 export const sessions = sqliteTable('sessions', { token: text('token').primaryKey(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), expires: integer('expires').notNull() });
@@ -25,7 +27,6 @@ export const medicationLogs = sqliteTable('medication_logs', {id:text('id').prim
 export const experiences = sqliteTable('experiences', {id:text('id').primaryKey(),patientId:text('patient_id').notNull().references(()=>users.id),date:text('date').notNull(),note:text('note').notNull(),createdAt:integer('created_at').notNull()});
 
 export const profiles = sqliteTable('profiles', {userId:text('user_id').primaryKey().references(()=>users.id,{onDelete:'cascade'}),data:text('data').notNull(),updatedAt:integer('updated_at').notNull()});
-export const doctorCodes = sqliteTable('doctor_codes', {userId:text('user_id').primaryKey().references(()=>users.id,{onDelete:'cascade'}),code:text('code').notNull().unique(),createdAt:integer('created_at').notNull()});
 export const profileDocuments = sqliteTable('profile_documents',{id:text('id').primaryKey(),userId:text('user_id').notNull().references(()=>users.id,{onDelete:'cascade'}),category:text('category').notNull(),entry:text('entry').notNull(),filename:text('filename').notNull(),mime:text('mime').notNull(),data:text('data').notNull(),shared:integer('shared').notNull().default(0),createdAt:integer('created_at').notNull()});
 
 export const surveyTemplates=sqliteTable('survey_templates',{id:text('id').primaryKey(),doctorId:text('doctor_id').notNull().references(()=>users.id),definition:text('definition').notNull(),version:integer('version').notNull().default(1),archived:integer('archived').notNull().default(0),updatedAt:integer('updated_at').notNull()});

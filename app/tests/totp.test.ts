@@ -56,8 +56,9 @@ it('turns off only with the password and a fresh code',async()=>{
 
 it('a recovery code, the lost-phone path, turns the second factor off',async()=>{
  const email='totp-lost@example.com',cookie=await register(email);
- await enable(cookie);
- const codes=await (await request('/account/recovery-codes',{password},cookie)).json() as {codes:string[]};
+ const {secret,s}=await enable(cookie);
+ // Minting recovery codes on an account with a second factor requires a fresh code from it.
+ const codes=await (await request('/account/recovery-codes',{password,code:await totpCode(secret,s+1)},cookie)).json() as {codes:string[]};
  const newPassword='new-totp-password-long';
  expect((await request('/auth/recover-code',{email,code:codes.codes[0],password:newPassword})).status).toBe(200);
  expect((await request('/auth/login',{email,password:newPassword})).status).toBe(200);

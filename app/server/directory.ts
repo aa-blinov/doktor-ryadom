@@ -84,6 +84,11 @@ export function directoryRoutes(app:App){
   if(user.role!=='patient')return c.json({error:'Отзыв может оставить пациент.'},403);
   const parsed=reviewSchema.safeParse(await c.req.json());if(!parsed.success)return c.json({error:'Поставьте оценку от 1 до 5. Текст отзыва не длиннее 1000 символов.'},400);
   if(!await one(db,`${SELECT_DOCTOR} AND u.id=?`,id))return c.json({error:'Врач не найден.'},404);
+  // A review is a claim about care actually received: a confirmed address and a past or present link to this doctor (or a confirmed appointment) are required, so a fresh account cannot rate every verified doctor in the catalogue.
+  if(!user.email_verified_at)return c.json({error:'Отзыв можно оставить после подтверждения email.'},403);
+  const linked=await one(db,'SELECT patient_id FROM links WHERE patient_id=? AND doctor_id=?',user.id,id);
+  const visited=await one(db,"SELECT id FROM appointment_requests WHERE patient_id=? AND doctor_id=? AND status='confirmed'",user.id,id);
+  if(!linked&&!visited)return c.json({error:'Отзыв о враче можно оставить после подключения к нему или подтверждённого приёма.'},403);
   if(await one(db,'SELECT id FROM doctor_reviews WHERE doctor_id=? AND patient_id=?',id,user.id))return c.json({error:REVIEW_EXISTS},409);
   const now=Date.now();
   // The insert is ignored on a repeated publication: the published review is never overwritten.
@@ -105,7 +110,7 @@ export function directoryRoutes(app:App){
   if(user.role!=='admin')return c.json({error:'Раздел доступен только администратору.'},403);
   const rows=await many<{id:string;rating:number;body:string;created_at:number;hidden_at:number|null;patient_id:string;doctor:string}>(db,'SELECT v.id,v.rating,v.body,v.created_at,v.hidden_at,v.patient_id,d.name AS doctor FROM doctor_reviews v JOIN users d ON d.id=v.doctor_id ORDER BY v.created_at DESC LIMIT 200');
   // The author stays anonymous, but the label does not jump when reviews come and go: it is built from the id.
-  return c.json({reviews:rows.map(r=>({id:r.id,rating:r.rating,body:r.body,createdAt:r.created_at,hidden:!!r.hidden_at,patientId:r.patient_id,author:`Пациент ${r.patient_id.slice(0,4)}`,doctor:r.doctor}))});
+  return c.json({reviews:rows.map(r=>({id:r.id,rating:r.rating,body:r.body,createdAt:r.created_at,hidden:!!r.hidden_at,author:`Пациент ${r.patient_id.slice(0,4)}`,doctor:r.doctor}))});
  });
  app.post('/api/admin/reviews/:id/hide',async c=>{
   const user=c.get('user'),db=database(c.env);

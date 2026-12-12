@@ -67,7 +67,7 @@ export function Goals({data,doctor=false,id,onSaved}:{data:PatientData;doctor?:b
    {closed.map(goal=><article className="goal-card closed" key={goal.id}>
     <div className="goal-card-head">
      <ArchivedHeading>{goal.title}</ArchivedHeading>
-     <Button variant="subtle" size="sm" loading={restoring===goal.id} disabled={busy||restoring!==null} onClick={()=>void restoreGoal(goal.id)}>Вернуть в список</Button>
+     <Button variant="subtle" size="sm" loading={restoring===goal.id} disabled={busy||restoring!==null||active.length>=3} title={active.length>=3?'Сначала завершите одну из активных целей':undefined} onClick={()=>void restoreGoal(goal.id)}>Вернуть в список</Button>
     </div>
     {goal.closed_at?<p className="muted small">Завершена {formatDate(new Date(goal.closed_at).toISOString().slice(0,10),true)}</p>:null}
    </article>)}

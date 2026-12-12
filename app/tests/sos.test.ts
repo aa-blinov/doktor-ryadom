@@ -17,3 +17,18 @@ it('a second SOS tap within a minute is the same signal',async()=>{
  expect((await request('/patient/sos',{},p.cookie)).status).toBe(200);
  expect(await count()).toBe(2);
 });
+
+it('a distress signal is confirmed only by an explicit doctor action, not by opening the card',async()=>{
+ const d=await request('/auth/register',{name:'Врач SOS',email:'sos-doctor@example.com',password:'test-sos-password-long',role:'doctor',consent:true,adult:true});
+ const p=await request('/auth/register',{name:'Пациент SOS Двое',email:'sos-patient2@example.com',password:'test-sos-password-long',role:'patient',consent:true,adult:true});
+ await db.binding.prepare('UPDATE users SET totp_enabled_at=1,specialist_verified_at=? WHERE id=?').bind(Date.now(),d.data.user.id).run();
+ await db.binding.prepare('INSERT INTO links (patient_id,doctor_id,accepted_at) VALUES (?,?,?)').bind(p.data.user.id,d.data.user.id,Date.now()).run();
+ expect((await request('/patient/sos',{},p.cookie)).status).toBe(200);
+ const open=async()=>(await request('/doctor/patients',undefined,d.cookie)).data.patients.find((x:any)=>x.id===p.data.user.id)?.open_sos;
+ expect(await open()).toBe(1);
+ const view=await request(`/doctor/patients/${p.data.user.id}/data`,undefined,d.cookie);
+ expect(view.status).toBe(200);expect(view.data.openSosCount).toBe(1);
+ expect(await open()).toBe(1);
+ expect((await request(`/doctor/patients/${p.data.user.id}/sos/acknowledge`,{},d.cookie)).status).toBe(200);
+ expect(await open()).toBe(0);
+});

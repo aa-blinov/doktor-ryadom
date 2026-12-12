@@ -2,6 +2,7 @@ import {afterAll,expect,it} from 'vitest';
 import {readZip} from './helpers/zip-read';
 import app from '../server/index';
 import {createDatabase} from './db-adapter';
+import {totpCode} from '../server/totp';
 const db=createDatabase(),origin='https://factor.test',password='factor-test-password-long';
 const env={DB:db.binding,ASSETS:{} as Fetcher,PUSH_PUBLIC_KEY:'key',PUSH_SEND:async()=>{}};
 afterAll(()=>db.close());
@@ -28,6 +29,8 @@ it('a doctor without a second factor reaches only the setup and sign-out routes'
  expect((await request('/me',{cookie:doctor.cookie})).status).toBe(200);
  expect((await request('/account/totp',{cookie:doctor.cookie})).status).toBe(200);
  expect((await request('/doctor/slots',{cookie:doctor.cookie})).status).toBe(403);
+ // The setup allowance is exact: exporting the account data still needs the second factor switched on.
+ const exportBlocked=await request('/account/export',{cookie:doctor.cookie});expect(exportBlocked.status).toBe(403);expect((await exportBlocked.json() as {code:string}).code).toBe('totp_required');
  db.binding.prepare('UPDATE users SET totp_enabled_at=1,specialist_verified_at=? WHERE id=?').bind(Date.now(),doctor.id).run();
  expect((await request('/doctor/patients',{cookie:doctor.cookie})).status).toBe(200);
 });
@@ -50,7 +53,13 @@ it('the login answer tells the app whether the second factor is on',async()=>{
  const doctor=await register('doctor','factor-login@example.com');
  const before=await (await request('/auth/login',{json:{email:'factor-login@example.com',password}})).json() as {user:{totp_enabled:boolean}};
  expect(before.user.totp_enabled).toBe(false);
- db.binding.prepare('UPDATE users SET totp_enabled_at=1 WHERE id=?').bind(doctor.id).run();
- const after=await (await request('/auth/login',{json:{email:'factor-login@example.com',password}})).json() as {user:{totp_enabled:boolean}};
+ const setup=await (await request('/account/totp/setup',{json:{password},cookie:doctor.cookie})).json() as {secret:string};
+ const step=Math.floor(Date.now()/1000/30);
+ expect((await request('/account/totp/enable',{json:{code:await totpCode(setup.secret,step)},cookie:doctor.cookie})).status).toBe(200);
+ // Enabling consumed the current step, so the login uses the next one.
+ const after=await (await request('/auth/login',{json:{email:'factor-login@example.com',password,code:await totpCode(setup.secret,step+1)}})).json() as {user:{totp_enabled:boolean}};
  expect(after.user.totp_enabled).toBe(true);
+ // An enabled flag whose secret was lost is a broken state and fails closed, never a password-only login.
+ db.binding.prepare('UPDATE users SET totp_secret=NULL WHERE id=?').bind(doctor.id).run();
+ expect((await request('/auth/login',{json:{email:'factor-login@example.com',password}})).status).toBe(401);
 });

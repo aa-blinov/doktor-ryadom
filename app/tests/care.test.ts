@@ -108,3 +108,14 @@ it('WHO-5 and PHQ-9 enforce scoring and agreed contact protocol',async()=>{
  if(kind==='phq9'){expect(saved.safety.contact).toBe(safety.contact);expect((await request('/doctor/patients',undefined,d.cookie)).data.patients[0].pending_safety).toBe(1);expect((await request(`/doctor/patients/${id}/assessments/${a.id}/review`,{},d.cookie)).status).toBe(200);expect((await request('/doctor/patients',undefined,d.cookie)).data.patients[0].pending_safety).toBe(0);}
  }
 },30000);
+it('a broken settings row does not block submitting an assigned questionnaire',async()=>{
+ const d=await register('doctor','care-broken-doc'),p=await register('patient','care-broken-pat'),id=p.data.user.id;
+ await db.binding.prepare('UPDATE users SET totp_enabled_at=1,specialist_verified_at=? WHERE id=?').bind(Date.now(),d.data.user.id).run();
+ const invite=await request('/doctor/invites',{},d.cookie);expect(invite.status).toBe(201);
+ expect((await request('/patient/accept',{token:invite.data.token,consent:true,adult:true},p.cookie)).status).toBe(200);
+ expect((await request(`/doctor/patients/${id}/assessments`,{kind:'gad7',dueDate:today()},d.cookie)).status).toBe(201);
+ const a=(await request('/patient/data',undefined,p.cookie)).data.assessments[0];
+ // A timezone the validator rejects: the due-date check must fall back to the default zone, not fail the whole submission with a 503.
+ await db.binding.prepare('UPDATE settings SET data=json_set(data,\'$.timezone\',?) WHERE user_id=?').bind('Mars/Olympus_Mons',id).run();
+ expect((await request(`/patient/assessments/${a.id}`,{answers:[0,1,2,3,0,1,2]},p.cookie)).status).toBe(201);
+},30000);

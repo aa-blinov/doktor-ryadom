@@ -27,7 +27,7 @@ updates:
         patterns: ['*']
 
   - package-ecosystem: npm
-    directory: /
+    directory: /app
     schedule:
       interval: weekly
     labels: [dependencies, javascript]
