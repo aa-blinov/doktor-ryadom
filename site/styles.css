@@ -11,7 +11,7 @@
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:17px;line-height:1.55;-webkit-font-smoothing:antialiased}
-img{max-width:100%;display:block}
+img{max-width:100%;height:auto;display:block}
 a{color:var(--accent)}
 :focus-visible{outline:3px solid var(--leaf);outline-offset:2px;border-radius:6px}
 .wrap{width:min(1160px,100% - 40px);margin:0 auto}
@@ -39,6 +39,7 @@ h1 .accentword{color:var(--accent)}
 .hero-note{font-size:14px;color:var(--muted);margin-top:16px}
 .frame{background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);padding:10px}
 .frame img{border-radius:16px;width:100%}
+.hero-shot{width:100%;height:auto;aspect-ratio:4/5;max-height:640px;object-fit:cover;object-position:top center}
 .frame figcaption{font-size:14px;color:var(--muted);padding:10px 8px 4px}
 figure{margin:0}
 .trust{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--accent-soft)}
@@ -60,7 +61,9 @@ h2{font-size:clamp(28px,3.4vw,38px);letter-spacing:-.02em;line-height:1.15;margi
 .demo-card video{width:100%;border-radius:14px;background:#101613}
 .demo-card h3{margin:16px 6px 4px;font-size:18px}
 .demo-card p{margin:0 6px 8px;color:var(--muted);font-size:15px}
-.gallery{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.gallery{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.gallery a{display:block;border-radius:14px}
+.gallery a:hover{outline:3px solid var(--leaf);outline-offset:2px}
 .gallery figure{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px}
 .gallery img{border-radius:14px;width:100%}
 .gallery figcaption{padding:12px 8px 6px;color:var(--muted);font-size:15px}
@@ -91,12 +94,14 @@ footer.site-footer{border-top:1px solid var(--line);padding:44px 0 54px;color:va
 .footer-grid a:hover{text-decoration:underline}
 .emergency{color:var(--signal);font-weight:600}
 @media(max-width:920px){
- .hero-grid,.steps,.demo-grid,.gallery,.principles,.split,.footer-grid{grid-template-columns:1fr}
+ .hero-grid,.steps,.demo-grid,.principles,.split,.footer-grid{grid-template-columns:1fr}
+ .gallery{grid-template-columns:1fr 1fr}
  .trust .wrap{grid-template-columns:1fr 1fr}
  .hero{padding:48px 0 40px}
  section.block{padding:52px 0}
 }
 @media(max-width:720px){
+ .gallery{grid-template-columns:1fr}
  .site-nav{display:none}
  .site-header .wrap{gap:12px;flex-wrap:nowrap}
  .brand{font-size:20px}
