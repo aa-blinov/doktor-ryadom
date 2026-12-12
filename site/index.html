@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рядом — дневник между встречами с врачом</title>
+<meta name="description" content="Пациент отмечает день и выполняет практики врача, врач открывает сводку перед приёмом. Без диагноза, без общего балла и без доступа врача без согласия пациента.">
+<meta name="theme-color" content="#326950">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-header">
+ <div class="wrap">
+  <a class="brand" href="#top" aria-label="Рядом — наверх">
+   <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="8" fill="#f5f6f2"/><path fill="#326950" d="M5 6c13 0 20 9 20 24C12 30 5 21 5 6Z"/><path fill="#a9c3a0" d="M30 4c-11 2-16 10-15 22C27 25 32 16 30 4Z"/></svg>
+   <span>рядом<span class="dot">.</span></span>
+  </a>
+  <nav class="site-nav" aria-label="По странице">
+   <a href="#how">Как это работает</a>
+   <a href="#demo">Демо</a>
+   <a href="#screens">Экраны</a>
+   <a href="#doctors">Врачам</a>
+   <a href="#security">Безопасность</a>
+   <a href="#pilot">Пилот</a>
+  </nav>
+  <a class="btn btn-primary btn-sm" href="https://doktor-ryadom.duckdns.org">Открыть сервис</a>
+ </div>
+</header>
+
+<main id="top">
+ <section class="hero">
+  <div class="wrap hero-grid">
+   <div>
+    <p class="eyebrow">Пациент и врач между встречами</p>
+    <h1>Неделя между сессиями — <span class="accentword">не вслепую</span></h1>
+    <p class="lead">Пациент за минуту отмечает, как прошёл день, и делает короткие практики по плану врача. Врач перед приёмом открывает сводку за период и меняет план, не дожидаясь следующего месяца.</p>
+    <div class="hero-actions">
+     <a class="btn btn-primary" href="#demo">Смотреть демо</a>
+     <a class="btn btn-outline" href="https://doktor-ryadom.duckdns.org">Открыть приложение</a>
+    </div>
+    <p class="hero-note">Живой сервис: doktor-ryadom.duckdns.org. Это презентация проекта, данные здесь не хранятся.</p>
+   </div>
+   <figure class="frame">
+    <img src="screens/patient-today.png" alt="Экран «Сегодня» у пациента: задачи на день, опросник и отметка о приёме препарата" width="1280" height="788">
+    <figcaption>Сегодня у пациента: назначенные опросник и препарат видны сразу, отметка дня уже сохранена, а ответы уходят врачу только в сводке.</figcaption>
+   </figure>
+  </div>
+ </section>
+
+ <div class="trust" aria-label="Принципы">
+  <div class="wrap">
+   <div><strong>Без диагноза</strong><span>Приложение не ставит диагноз, не считает риск и не сводит разные шкалы в один балл.</span></div>
+   <div><strong>Только с согласия</strong><span>Врач не видит ничего, пока пациент не принял одноразовое приглашение. Доступ отзывается в один шаг.</span></div>
+   <div><strong>Второй фактор у врачей</strong><span>Кабинет врача и администратора не открывается без кода из приложения-аутентификатора.</span></div>
+   <div><strong>Данные у владельца</strong><span>Экспорт архивом и удаление аккаунта доступны пациенту и врачу в любой момент.</span></div>
+  </div>
+ </div>
+
+ <section class="block" id="how">
+  <div class="wrap">
+   <h2>Как это работает</h2>
+   <p class="section-lead">Смысл сервиса — одна сводка, которую обе стороны готовят друг для друга. Дальше — короткие шаги с каждой стороны.</p>
+   <div class="steps">
+    <div class="steps-card">
+     <h3>Пациент</h3>
+     <ol>
+      <li><strong>Отметка дня за минуту.</strong> Самочувствие, сон, тревога, энергия и обычные дела. Дополнительные вопросы можно пропустить, черновик не теряется.</li>
+      <li><strong>Практики по плану врача.</strong> Одна–три минуты, можно остановиться на любом шаге. Неприятная практика автоматически уходит из плана.</li>
+      <li><strong>Цели и опросники.</strong> До трёх целей с отметками шагов; опросники врача или стандартные шкалы — с методикой и источником.</li>
+      <li><strong>Сводка к приёму.</strong> Период за 14 или 30 дней уходит врачу одним снимком. Пациент видит, когда врач её открыл.</li>
+     </ol>
+    </div>
+    <div class="steps-card">
+     <h3>Врач</h3>
+     <ol>
+      <li><strong>Список по вниманию.</strong> Сигналы SOS и ответы на пункт 9 PHQ-9 стоят выше остальных пациентов; дальше — непрочитанные материалы.</li>
+      <li><strong>Сводка перед сессией.</strong> Исходные ответы, заметки «что обсудить», практики и цели за выбранный период — без пересказа пациента.</li>
+      <li><strong>План между встречами.</strong> Вопросы дня, частота отметок, практики, привычка и способ связи. Пациент видит актуальную версию сразу.</li>
+      <li><strong>Подтверждение просмотра.</strong> Врач явно подтверждает, что прочитал отметку или результат опросника; открытие страницы само ничего не подтверждает.</li>
+     </ol>
+    </div>
+   </div>
+  </div>
+ </section>
+
+ <section class="block" id="demo" style="padding-top:0">
+  <div class="wrap">
+   <h2>Демо за полторы минуты</h2>
+   <p class="section-lead">Два коротких ролика, записанных на синтетических аккаунтах: неделя пациента и десять минут врача перед приёмом.</p>
+   <div class="demo-grid">
+    <article class="demo-card">
+     <video controls preload="none" poster="media/patient-poster.jpg" src="media/patient-demo.mp4" playsinline></video>
+     <h3>Пациент</h3>
+     <p>Отметка дня, практика, сводка к приёму — 76 секунд.</p>
+    </article>
+    <article class="demo-card">
+     <video controls preload="none" poster="media/doctor-poster.jpg" src="media/doctor-demo.mp4" playsinline></video>
+     <h3>Врач</h3>
+     <p>Список пациентов, сводка и план — 77 секунд.</p>
+    </article>
+   </div>
+  </div>
+ </section>
+
+ <section class="block" id="screens" style="padding-top:0">
+  <div class="wrap">
+   <h2>Экраны</h2>
+   <p class="section-lead">Снято с действующего сервиса на тестовых данных в день публикации этой страницы.</p>
+   <div class="gallery">
+    <figure>
+     <img src="screens/patient-booking.png" alt="Карточка врача у пациента с выбором дня и времени записи" width="1280" height="788" loading="lazy">
+     <figcaption><strong>Запись на приём</strong>Свободные слоты подтверждённого специалиста, без доступа к карточке пациента.</figcaption>
+    </figure>
+    <figure>
+     <img src="screens/doctor-patients.png" alt="Список пациентов врача с поиском и фильтрами" width="1280" height="788" loading="lazy">
+     <figcaption><strong>Пациенты врача</strong>Сначала те, на кого нужно обратить внимание, потом остальные.</figcaption>
+    </figure>
+    <figure>
+     <img src="screens/doctor-card.png" alt="Карточка пациента у врача: неподтверждённый сигнал SOS и сводка перед приёмом" width="1280" height="788" loading="lazy">
+     <figcaption><strong>Карточка пациента</strong>Сигнал «Мне сейчас плохо» ждёт явного подтверждения врача, сводка — ниже по вкладкам.</figcaption>
+    </figure>
+    <figure>
+     <img src="screens/patient-today.png" alt="Главный экран пациента с задачами на сегодня" width="1280" height="788" loading="lazy">
+     <figcaption><strong>Сегодня</strong>Задачи от врача и своя отметка дня на одном экране.</figcaption>
+    </figure>
+   </div>
+  </div>
+ </section>
+
+ <section class="block" id="doctors" style="padding-top:0">
+  <div class="wrap">
+   <h2>Для врачей и ассоциации</h2>
+   <p class="section-lead">Четыре правила, по которым построен сервис. Они записаны в продуктовых документах репозитория и проверяются тестами.</p>
+   <div class="principles">
+    <div class="principle">
+     <h3>Конфиденциальность в обе стороны</h3>
+     <p>Врач видит записи пациента только после принятого приглашения и до отзыва доступа. Клинические заметки врача — жалобы, объективная часть, динамика, диагноз и время осмотра — вырезаются сервером из всего, что читает пациент, включая экспорт.</p>
+    </div>
+    <div class="principle">
+     <h3>Никаких диагнозов и уровней риска</h3>
+     <p>Каждый опросник показывает только свою сумму без интерпретационных полос. Ответ выше нуля на пункт 9 PHQ-9 просто попадает врачу в отдельную очередь; степень риска приложение не определяет.</p>
+    </div>
+    <div class="principle">
+     <h3>Назначает только психиатр</h3>
+     <p>Форму назначений препаратов видят и могут использовать только врачи с подтверждённой специализацией «психиатр». Правило проверяется на сервере и в интерфейсе одинаково.</p>
+    </div>
+    <div class="principle signal">
+     <h3>SOS — сигнал, а не мониторинг</h3>
+     <p>Сервис не читает записи круглосуточно и не обещает ответ. Экран сигнала прямо говорит об этом и ведёт к звонку 112 или 103; регламент реакции врача фиксируется в договоре пилота, а не в приложении.</p>
+    </div>
+   </div>
+  </div>
+ </section>
+
+ <section class="block" id="security" style="padding-top:0">
+  <div class="wrap">
+   <h2>Безопасность и честные ограничения</h2>
+   <p class="section-lead">Техническая часть проходит полный набор тестов и аудиты зависимостей. Что ещё не проверено людьми, сервис не прячет.</p>
+   <div class="split">
+    <div class="panel">
+     <h3>Как защищено</h3>
+     <ul>
+      <li><strong>Пароли</strong> от 12 символов, хеш scrypt с индивидуальной солью; в базе только дайджесты сессий и токенов.</li>
+      <li><strong>Второй фактор обязателен</strong> врачам и администраторам до любого кабинета; использованный код повторно не проходит, коды восстановления лежат дайджестами.</li>
+      <li><strong>Записи только со своего источника.</strong> Изменяющие запросы без совпадающего Origin или не-JSON тела отклоняются, загрузки ограничены по маршруту и размеру.</li>
+      <li><strong>Резервные копии</strong> проверяются на целостность и восстанавливаемость; внешняя копия шифруется AES-256-GCM до ухода с сервера.</li>
+      <li><strong>Журнал действий</strong> пишет значимые события, включая просмотры карточек и подтверждения сигналов; содержимое медицинских записей в журнал не попадает.</li>
+     </ul>
+    </div>
+    <div class="panel honest">
+     <h3>Что ещё не подтверждено</h3>
+     <ul>
+      <li><strong>Клинические формулировки</strong> вопросов, шкал и практик ожидает проверки психиатром; пороги внимания — рабочие значения, а не утверждение.</li>
+      <li><strong>Пользовательское соглашение</strong> — черновик до заключения юриста, включая тему хранения данных в Казахстане.</li>
+      <li><strong>Пилот не проводился:</strong> нет цифр использования, отзывов и клинических исходов — и в презентации их нет.</li>
+      <li><strong>Доставка на устройствах</strong> — push и письма проверены тестами с подставными сервисами, на живых телефонах ещё нет.</li>
+     </ul>
+    </div>
+   </div>
+  </div>
+ </section>
+
+ <section class="block" id="pilot" style="padding-top:0">
+  <div class="wrap">
+   <div class="pilot">
+    <h2>Пилот вместо обещаний</h2>
+    <p>Следующий шаг проекта — не запуск для всех, а пилот с заранее согласованными критериями: что измеряем, что считаем успехом и когда останавливаемся. План пилота и документы для ассоциации лежат в открытом репозитории.</p>
+    <div class="stats">
+     <div class="stat"><strong>2–3</strong><span>специалиста</span></div>
+     <div class="stat"><strong>10–15</strong><span>взрослых пациентов</span></div>
+     <div class="stat"><strong>4 недели</strong><span>наблюдения</span></div>
+    </div>
+    <a class="btn" href="https://github.com/aa-blinov/doktor-ryadom/blob/main/docs/PRODUCTION-READINESS.md">Документ готовности к защите</a>
+   </div>
+  </div>
+ </section>
+</main>
+
+<footer class="site-footer">
+ <div class="wrap footer-grid">
+  <div>
+   <a class="brand" href="#top" aria-label="Рядом — наверх">
+    <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="8" fill="#f5f6f2"/><path fill="#326950" d="M5 6c13 0 20 9 20 24C12 30 5 21 5 6Z"/><path fill="#a9c3a0" d="M30 4c-11 2-16 10-15 22C27 25 32 16 30 4Z"/></svg>
+    <span>рядом<span class="dot">.</span></span>
+   </a>
+   <p>«Рядом» не ставит диагноз, не заменяет очный приём и не назначает лечение. В опасности звоните <span class="emergency">112</span> или <span class="emergency">103</span> — приложение не экстренная служба.</p>
+  </div>
+  <nav aria-label="Ссылки">
+   <a href="https://doktor-ryadom.duckdns.org">Живой сервис</a>
+   <a href="https://github.com/aa-blinov/doktor-ryadom">Репозиторий на GitHub</a>
+   <a href="https://github.com/aa-blinov/doktor-ryadom/blob/main/docs/PRODUCTION-READINESS.md">Готовность к продакшену</a>
+   <a href="https://github.com/aa-blinov/doktor-ryadom/blob/main/PRODUCT.md">Продуктовый документ</a>
+  </nav>
+ </div>
+</footer>
+</body>
+</html>

@@ -6,6 +6,9 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![CI](https://github.com/aa-blinov/doktor-ryadom/actions/workflows/ci.yml/badge.svg)](https://github.com/aa-blinov/doktor-ryadom/actions/workflows/ci.yml)
+[![Presentation](https://img.shields.io/badge/presentation-GitHub%20Pages-326950)](https://aa-blinov.github.io/doktor-ryadom/)
+
+**Presentation site:** [aa-blinov.github.io/doktor-ryadom](https://aa-blinov.github.io/doktor-ryadom/) — demo videos, current screens and the notes for the doctors' association. The application itself runs at [doktor-ryadom.duckdns.org](https://doktor-ryadom.duckdns.org).
 
 ---
 
@@ -15,7 +18,7 @@
 docker compose up -d --build
 ```
 
-Node 22, one container, SQLite on a named volume. The app listens on port 3000 inside the container and is reached through the Caddy reverse proxy on the host: `compose.yml` puts it on the `edge` network at `172.40.0.30`. The domain in use is `doktor-ryadom.duckdns.org`, and `deploy/README.md` holds the Caddy block and the deployment steps.
+Node 26, one container, SQLite on a named volume. The app listens on port 3000 inside the container and is reached through the Caddy reverse proxy on the host: `compose.yml` puts it on the `edge` network at `172.40.0.30`. The domain in use is `doktor-ryadom.duckdns.org`, and `deploy/README.md` holds the Caddy block and the deployment steps.
 
 To work on the code, run it from `app/` instead:
 
